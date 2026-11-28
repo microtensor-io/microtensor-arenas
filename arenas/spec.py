@@ -503,7 +503,45 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
     }
     if arena.get("evaluation"):
         page["evaluation"] = _evaluation(arena)
+    if arena.get("conditions"):
+        page["conditions"] = _conditions(arena["conditions"])
     return page
+
+
+SIGNS = {"above": ">", "at_least": "≥", "below": "<", "at_most": "≤"}
+
+
+def _passes(rule: dict[str, Any]) -> str:
+    target = "baseline" if rule["against"] == "baseline" else f"{rule['against']:g}"
+    ratio = float(rule.get("ratio", 1))
+    margin = float(rule.get("margin", 0))
+    if ratio != 1:
+        target = f"{target} × {ratio:g}"
+    if margin:
+        target = f"{target} {'+' if margin > 0 else '−'} {abs(margin):g}"
+    return f"measured {SIGNS[rule['compare']]} {target}"
+
+
+def _params(params: dict[str, Any]) -> str:
+    if not params:
+        return "none"
+    return ", ".join(f"{key} = {value}" for key, value in params.items())
+
+
+def _conditions(block: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "baseline": block["baseline"],
+        "rows": [
+            [
+                f"`{rule['name']}`",
+                f"`{rule['metric']}`",
+                _params(rule.get("params") or {}),
+                _passes(rule),
+                ", ".join(rule["pools"]) if rule.get("pools") else "all",
+            ]
+            for rule in block["rules"]
+        ],
+    }
 
 
 def _escape(text: str) -> str:
@@ -625,6 +663,28 @@ def markdown(page: dict[str, Any]) -> str:
         *_across([[test, _int(count)] for test, count in page["item_counts"].items()]),
         "",
     ]
+    if page.get("conditions"):
+        baseline = page["conditions"]["baseline"]
+        lines += [
+            "**Conditions to be ranked**",
+            "",
+            f"Baseline: `{baseline['model']}` at `{baseline['revision'][:12]}`",
+            "",
+            *_table(
+                ("Condition", "Metric", "Parameters", "Passes when", "Pools"),
+                page["conditions"]["rows"],
+            ),
+            "",
+            "```",
+            "target = reference × ratio + margin",
+            (
+                "ranked in a pool = every condition that gates the pool passes, each measured on "
+                "the items the submission was scored on and, against the baseline, on the same "
+                "items"
+            ),
+            "```",
+            "",
+        ]
     if page.get("evaluation"):
         lines += _evaluation_section(page["evaluation"])
     return "\n".join(lines)
