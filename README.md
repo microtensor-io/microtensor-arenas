@@ -66,7 +66,7 @@ The target is `reference × ratio + margin`, where the reference is the value `a
 | `below` | measured < target | a positive margin lets the submission exceed the reference by up to that much |
 | `at_most` | measured ≤ target | a positive margin lets the submission exceed the reference by up to that much |
 
-A metric that compares the submission with the baseline itself, such as a lower bound on the per item difference or a copy check, takes a fixed number in `against`. Metrics in the validators' registry today: `pass_rate`, `mean_item_score`, `wilson_lower_bound` (parameter `z`, default 1.645) and `p95_latency_ms` (parameter `field`: `latency_ms`, `ttft_ms` or `tpot_ms`), each with `part` (default `slm`, or a full system floor such as `system/0.9`).
+A metric that compares the submission with the baseline itself, such as a lower bound on the per item difference or a copy check, takes a fixed number in `against`. The standard metrics are `pass_rate`, `mean_item_score`, `wilson_lower_bound` (parameter `z`, default 1.645) and `p95_latency_ms` (parameter `field`: `latency_ms`, `ttft_ms` or `tpot_ms`), each with `part` (default `slm`, or a full system floor such as `system/0.9`). Graders add their own; the validators' registry in microtensor-subnet lists every metric and its parameters.
 
 ## Shared files
 
