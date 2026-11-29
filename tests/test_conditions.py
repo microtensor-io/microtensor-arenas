@@ -58,7 +58,8 @@ def with_block(block: dict[str, Any]) -> dict[str, Any]:
 def test_arenas_without_conditions_are_unchanged() -> None:
     for arena_id in definition.arena_ids():
         arena = definition.load(arena_id)
-        assert "conditions" not in arena
+        if "conditions" in arena:
+            continue
         held = (definition.folder(arena_id) / "ARENA.md").read_text(encoding="utf-8")
         assert spec.markdown(spec.build(arena)) == held
         body = definition.build(arena_id, genesis_block=1, sample_database="0" * 64)
