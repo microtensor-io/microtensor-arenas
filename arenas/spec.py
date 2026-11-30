@@ -258,7 +258,7 @@ def _window(timing: dict[str, Any]) -> str:
     return (
         "Freeze 1 at the open block · inputs released after the mirror pass · transcripts "
         f"uploaded before Freeze 2 at the close block · grading in the {_int(margin)} block "
-        f"settle margin (about {margin / BLOCKS_PER_HOUR:g} h) before settlement"
+        f"settle margin (about {round(margin / BLOCKS_PER_HOUR):,} h) before settlement"
     )
 
 

@@ -4,3 +4,4 @@
 - A submission costs 0.005 TAO, paid to the SN129 fee coldkey 5CcbskQP5ASmLFG8vQtkPHSELLULk98Tv9SnS13ud8Uj3nBy.
 - Study material is the dataset microtensor-io/ctx-compress-3b-120k.
 - The first round is epoch 1.
+- Each round runs 48 hours of commits, 1 hour of mirroring and 24 hours of evaluation, then grading until the round settles. Round 1 does this inside its first 50,400 blocks and settles when round 2 opens on Mon 7 Dec 2026 at 5:05 am UTC (block 9,667,990). From round 2, every round is 45,300 blocks.

@@ -221,7 +221,7 @@ Ranked among the submissions that pass, in the specialist model pool: `context_c
 
 | Grader | Window |
 |---|---|
-| model assisted, probe `Qwen/Qwen2.5-1.5B-Instruct-GGUF` qwen2.5-1.5b-instruct-q8_0.gguf at `91cad51170dc`, 8,192 token input, 64 token answers, on the validator's CPU | Freeze 1 at the open block<br>inputs released after the mirror pass<br>transcripts uploaded before Freeze 2 at the close block<br>grading in the 1,800 block settle margin (about 6 h) before settlement |
+| model assisted, probe `Qwen/Qwen2.5-1.5B-Instruct-GGUF` qwen2.5-1.5b-instruct-q8_0.gguf at `91cad51170dc`, 8,192 token input, 64 token answers, on the validator's CPU | Freeze 1 at the open block<br>inputs released after the mirror pass<br>transcripts uploaded before Freeze 2 at the close block<br>grading in the 23,399 block settle margin (about 78 h) before settlement |
 
 | Uploads | Spot check |
 |---|---|
