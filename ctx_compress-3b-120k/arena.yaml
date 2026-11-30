@@ -63,18 +63,12 @@ slm:
   dataset:
     name: microtensor-io/ctx-compress-3b-120k
     url: https://huggingface.co/datasets/microtensor-io/ctx-compress-3b-120k
-    licence: Per source; ODC-BY 1.0, CC BY 4.0, each repository's permissive licence and the Microtensor dataset terms
+    licence: See LICENSE.md in the dataset
     about: >-
-      Public study material for this arena. 16,000 coding agent sessions from public datasets and
-      2,000 from Microtensor's public generator, cut into 31,973 training and 1,363 dev requests in
-      the arena's exact format, labelled with the facts and probes the grader checks. The real
-      sessions come from SWE-chat (Claude Code, ODC-BY 1.0), Open-SWE-Traces (CC BY 4.0) and
-      CoderForge-Preview (each repository's own permissive licence), from permissive repositories
-      only. A pairs config holds 2,028 real Claude Code sessions with the summary Claude Code wrote
-      at compaction. The dev split holds out whole repositories. Hidden items come from a private
-      generator under a secret seed and are never published. Miners get their inputs when the
-      window opens, and labels release only after Freeze 2.
-    note: Real and generated agent sessions with labels, plus Claude Code compaction pairs; hidden items come from a private generator.
+      Public study material for this arena: training and dev requests in the arena's exact format,
+      labelled with the facts and probes the grader checks, plus a pairs config of requests with a
+      reference summary.
+    note: Training and dev requests in the arena's format, with the labels the grader checks.
   prompt: "<|start_of_role|>system<|end_of_role|>{system}<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>{user}<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
   stop: ["<|end_of_text|>"]
   grader: context_compression
