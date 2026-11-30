@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from arenas import definition, spec
-from arenas.compress import build, fetch, hidden, synth
+from arenas.compress import build, fetch, hidden, mix, synth
 from arenas.pool import read, write
 
 COMPRESSION = "context_compression"
@@ -94,6 +94,7 @@ def _dev(args: argparse.Namespace) -> int:
         _sources(args.source, args.count, synth.DEV_TOKENS),
         min_tokens=args.min_tokens,
         only_resolved=args.resolved_only,
+        exclude_ids=hidden.read_ledger(Path(args.ledger)) if args.ledger else None,
     )
     problems = build.check(pool)
     write(pool, Path(args.out))
@@ -139,8 +140,39 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def _fetch(args: argparse.Namespace) -> int:
-    written = fetch.fetch(args.source, Path(args.out), limit=args.limit, shards=args.shards)
+    written = fetch.fetch(
+        args.source,
+        Path(args.out),
+        limit=args.limit,
+        shards=args.shards,
+        match=args.match,
+        any_licence=args.any_licence,
+    )
     print(f"wrote {written} rows to {args.out}")
+    return 0
+
+
+def _mix(args: argparse.Namespace) -> int:
+    recipe_path = Path(args.recipe)
+    summary = mix.mix(
+        mix.load(recipe_path), Path(args.out), base=Path(args.base or "."), jobs=args.jobs
+    )
+    print(json.dumps({k: v for k, v in summary.items() if k != "sources"}, indent=2))
+    for name, report in summary["sources"].items():
+        print(
+            f"{name}: {report['sessions']} sessions, {report['items']} items, "
+            f"skipped {report['skipped']}, duplicates {report['duplicates']}"
+        )
+    return 1 if summary["problems"] else 0
+
+
+def _pairs(args: argparse.Namespace) -> int:
+    source, _, path = args.source.partition("=")
+    recipe = mix.load(Path(args.recipe)) if args.recipe else None
+    counts = mix.pairs(
+        Path(path), Path(args.out), source=source, recipe=recipe, base=Path(args.base or ".")
+    )
+    print(json.dumps(counts, indent=2))
     return 0
 
 
@@ -166,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     dev.add_argument("--min-tokens", type=int, default=build.DEV_MIN_TOKENS)
     dev.add_argument("--resolved-only", action="store_true")
+    dev.add_argument(
+        "--ledger", default=None, help="file of hidden session ids to keep out of dev items"
+    )
     dev.add_argument("--out", required=True)
     dev.set_defaults(handler=_dev)
 
@@ -190,7 +225,29 @@ def main(argv: list[str] | None = None) -> int:
     fet.add_argument("--out", required=True)
     fet.add_argument("--limit", type=int, default=None)
     fet.add_argument("--shards", type=int, default=None)
+    fet.add_argument("--match", default=None, help="only parquet paths containing this text")
+    fet.add_argument(
+        "--any-licence", action="store_true", help="keep repositories of every licence"
+    )
     fet.set_defaults(handler=_fetch)
+
+    mixer = sub.add_parser("mix", help="build a public training set from a recipe")
+    mixer.add_argument("recipe")
+    mixer.add_argument("--out", required=True)
+    mixer.add_argument("--base", default=None, help="folder the recipe paths are relative to")
+    mixer.add_argument(
+        "--jobs", type=int, default=1, help="build this many sources at once, one process each"
+    )
+    mixer.set_defaults(handler=_mix)
+
+    pair = sub.add_parser("pairs", help="sessions with the compaction summary the agent wrote")
+    pair.add_argument("--source", required=True, help="for example swe_chat=data/raw/swe_chat")
+    pair.add_argument("--out", required=True)
+    pair.add_argument(
+        "--recipe", default=None, help="skip the recipe's ledger sessions and held out families"
+    )
+    pair.add_argument("--base", default=None, help="folder the recipe paths are relative to")
+    pair.set_defaults(handler=_pairs)
 
     args = parser.parse_args(argv)
     try:

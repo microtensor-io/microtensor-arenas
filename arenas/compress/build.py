@@ -147,6 +147,7 @@ def generate(
     tests: tuple[str, ...] = ("slm",),
     min_tokens: int = DEV_MIN_TOKENS,
     exclude_families: set[str] | None = None,
+    exclude_ids: set[str] | None = None,
     only_resolved: bool = False,
     count: Callable[[str], int] | None = None,
     stem: str = "",
@@ -155,15 +156,27 @@ def generate(
     rng = random.Random(seed)
     pool = Pool(arena_id=arena_id, seed=seed)
     excluded = exclude_families or set()
+    banned = exclude_ids or set()
     made = 0
     seen_ids: set[str] = set()
-    skipped = {"unusable": 0, "family": 0, "unresolved": 0, "short_or_thin": 0, "no_cuts": 0}
+    skipped = {
+        "unusable": 0,
+        "excluded": 0,
+        "family": 0,
+        "unresolved": 0,
+        "short_or_thin": 0,
+        "no_cuts": 0,
+        "check": 0,
+    }
     prefix = stem or f"{arena_id}-s{seed}"
     for session in sessions(sources, str(seed)):
         if made >= count_wanted:
             break
         if not usable(session) or session.session_id in seen_ids:
             skipped["unusable"] += 1
+            continue
+        if session.session_id in banned or session.session_id.split("#")[0] in banned:
+            skipped["excluded"] += 1
             continue
         if session.repo in excluded:
             skipped["family"] += 1
@@ -181,6 +194,9 @@ def generate(
         if full is None:
             skipped["short_or_thin"] += 1
             continue
+        if not clean(full):
+            skipped["check"] += 1
+            continue
         twin = make_item(
             session,
             half,
@@ -191,7 +207,7 @@ def generate(
             twin_of=item_id,
         )
         pool.items.append(full)
-        if twin is not None:
+        if twin is not None and clean(twin):
             pool.items.append(twin)
         seen_ids.add(session.session_id)
         made += 1
@@ -270,3 +286,7 @@ def check(pool: Pool) -> list[str]:
         if label["input_tokens"] > MAX_INPUT_TOKENS:
             problems.append(f"{item['item_id']}: {label['input_tokens']} tokens over the envelope")
     return problems
+
+
+def clean(item: dict[str, Any]) -> bool:
+    return not check(Pool(arena_id="check", seed=0, items=[item]))

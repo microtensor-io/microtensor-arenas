@@ -1,13 +1,33 @@
 import json
 from pathlib import Path
 
-from arenas.compress import build, canon, hidden, sources, synth
+from arenas.compress import build, canon, hidden, observe, sources, synth
 
 ARENA = "ctx_compress-granite"
 
 
 def count(text: str) -> int:
     return max(1, len(text) // 4)
+
+
+def test_goal_comes_from_the_request_not_the_continuation_notice():
+    def opened_with(text):
+        return sources.Session("s1", "widgets", "synth", [sources.Step("user", text)])
+
+    notice = (
+        "This session is being continued from a previous conversation that ran out of context. "
+        "The conversation is summarized below:\n\n"
+    )
+    request = (
+        "1. Primary Request and Intent:\n   The user asked to fix the CSV export in widgets.\n\n"
+    )
+    assert observe.goal_of(opened_with(notice + request)) == (
+        "The user asked to fix the CSV export in widgets."
+    )
+    assert observe.goal_of(opened_with(notice + "Summary:\nnothing useful")) == ""
+    assert observe.goal_of(opened_with("CSV export drops quoted commas, please fix")) == (
+        "CSV export drops quoted commas, please fix"
+    )
 
 
 def test_sessions_follow_their_seed():
