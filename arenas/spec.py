@@ -24,6 +24,24 @@ LIMIT_ROWS = {
 }
 
 
+COUNTS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def _ranks(scoring: dict[str, Any]) -> str:
+    payout = list(scoring.get("rank_payout") or RANK_PAYOUT)
+    count = COUNTS[len(payout) - 1] if len(payout) <= len(COUNTS) else str(len(payout))
+    shares = f"{', '.join(f'{p:g}%' for p in payout[:-1])} and {payout[-1]:g}%"
+    found = f"the top {count} eligible miners get {shares}."
+    if scoring.get("unpaid_ranks") == "burn":
+        found += " When fewer are eligible, the shares of the unfilled ranks burn."
+    return found
+
+
+def _floor(scoring: dict[str, Any], pool: str) -> int:
+    found = scoring["min_items"]
+    return int(found[pool]) if isinstance(found, dict) else int(found)
+
+
 def _int(value: int) -> str:
     return f"{value:,}"
 
@@ -169,7 +187,7 @@ def mechanism(scoring: dict[str, Any], envelope: dict[str, Any]) -> list[dict[st
         {
             "name": "Paid when",
             "formula": (
-                f"n ≥ {scoring['min_items']} and the paired lower bound of (miner − reference model) per item, "
+                f"n ≥ {_floor(scoring, 'slm')} and the paired lower bound of (miner − reference model) per item, "
                 "clustered by family, is above 0"
             ),
         },
@@ -484,7 +502,7 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
                     ),
                 },
                 {"name": "Score", "formula": "S_sys = mean of v_f over the floors"},
-                {"name": "Paid when", "formula": f"n ≥ {scoring['min_items']} and S_sys > 0"},
+                {"name": "Paid when", "formula": f"n ≥ {_floor(scoring, 'system')} and S_sys > 0"},
             ],
         },
         "scoring": {
@@ -492,8 +510,7 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
             "shares": {pool: share for pool, _, share in POOLS},
             "split": (
                 "The two pools share all of the subnet's miner emission; no share goes to "
-                "serving or compute. Within each pool the top five eligible miners get "
-                f"{', '.join(f'{p}%' for p in RANK_PAYOUT[:-1])} and {RANK_PAYOUT[-1]}%. "
+                f"serving or compute. Within each pool {_ranks(scoring)} "
                 f"Published scores move on a {LADDER_STEP:g} ladder. {empty} The harness, router "
                 "and escalation repair have no pools of their own and count through the full "
                 "system."
@@ -501,9 +518,76 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
         },
         "item_counts": arena["item_counts"],
     }
+    if arena.get("item_rules"):
+        page["item_rules"] = _item_rules(arena["item_rules"])
     if arena.get("evaluation"):
         page["evaluation"] = _evaluation(arena)
+    if arena.get("conditions"):
+        page["conditions"] = _conditions(arena["conditions"])
     return page
+
+
+def _item_rules(block: dict[str, Any]) -> str:
+    found = []
+    if "twins" in block:
+        listed = block["twins"]
+        without = [name for name, _, _ in POOLS if name not in listed]
+        if not listed:
+            found.append("No pool's items come with a twin.")
+        elif without:
+            found.append(
+                f"Only {', '.join(listed)} items come with a twin; "
+                f"{', '.join(without)} items have none."
+            )
+        else:
+            found.append("Every item comes with a twin.")
+    for pool in block.get("one_per_session") or []:
+        found.append(f"Within {pool}, every original comes from a different session.")
+    return " ".join(found)
+
+
+SIGNS = {"above": ">", "at_least": "≥", "below": "<", "at_most": "≤"}
+
+
+def _passes(rule: dict[str, Any]) -> str:
+    target = "baseline" if rule["against"] == "baseline" else f"{rule['against']:g}"
+    ratio = float(rule.get("ratio", 1))
+    margin = float(rule.get("margin", 0))
+    if ratio != 1:
+        target = f"{target} × {ratio:g}"
+    if margin:
+        target = f"{target} {'+' if margin > 0 else '−'} {abs(margin):g}"
+    return f"measured {SIGNS[rule['compare']]} {target}"
+
+
+def _params(params: dict[str, Any]) -> str:
+    if not params:
+        return "none"
+    return ", ".join(f"{key} = {value}" for key, value in params.items())
+
+
+def _conditions(block: dict[str, Any]) -> dict[str, Any]:
+    rank = block.get("rank") or {}
+    return {
+        "baseline": block["baseline"],
+        "bounds": any(str(rule["metric"]).endswith("_lb") for rule in block["rules"]),
+        "rank": (
+            f"`{rank['metric']}`"
+            + (f" with {_params(rank['params'])}" if rank.get("params") else "")
+            if rank
+            else ""
+        ),
+        "rows": [
+            [
+                f"`{rule['name']}`",
+                f"`{rule['metric']}`",
+                _params(rule.get("params") or {}),
+                _passes(rule),
+                ", ".join(rule["pools"]) if rule.get("pools") else "all",
+            ]
+            for rule in block["rules"]
+        ],
+    }
 
 
 def _escape(text: str) -> str:
@@ -625,6 +709,47 @@ def markdown(page: dict[str, Any]) -> str:
         *_across([[test, _int(count)] for test, count in page["item_counts"].items()]),
         "",
     ]
+    if page.get("item_rules"):
+        lines += [page["item_rules"], ""]
+    if page.get("conditions"):
+        baseline = page["conditions"]["baseline"]
+        lines += [
+            "**Conditions to be ranked**",
+            "",
+            f"Baseline: `{baseline['model']}` at `{baseline['revision'][:12]}`",
+            "",
+            *_table(
+                ("Condition", "Metric", "Parameters", "Passes when", "Pools"),
+                page["conditions"]["rows"],
+            ),
+            "",
+            "```",
+            "target = reference × ratio + margin",
+            (
+                "ranked in a pool = every condition that gates the pool passes, each measured on "
+                "the items the submission was scored on and, against the baseline, on the same "
+                "items"
+            ),
+            "```",
+            "",
+        ]
+        if page["conditions"].get("bounds"):
+            lines += [
+                (
+                    "A metric ending in `_lb` is the one sided lower bound, 95% unless the rule "
+                    "sets z, of the mean per item difference between the submission and the "
+                    "baseline on the same items."
+                ),
+                "",
+            ]
+        if page["conditions"].get("rank"):
+            lines += [
+                (
+                    "Ranked among the submissions that pass, in the specialist model pool: "
+                    f"{page['conditions']['rank']}, highest first"
+                ),
+                "",
+            ]
     if page.get("evaluation"):
         lines += _evaluation_section(page["evaluation"])
     return "\n".join(lines)

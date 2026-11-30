@@ -15,12 +15,58 @@ Each folder holds:
 
 | File | What it is |
 |---|---|
-| `arena.yaml` | The arena: purpose, specialised SLM, evaluation, envelope group, scoring, harness, router, escalation, floors, item counts, and the `evaluation` block (allowed hardware profiles, images by digest, probe, spot check, ban and canary numbers) |
+| `arena.yaml` | The arena: purpose, specialised SLM, evaluation, envelope group, scoring, harness, router, escalation, floors, item counts, the `evaluation` block (allowed hardware profiles, images by digest, probe, spot check, ban and canary numbers), and the optional `conditions` block (the baseline by model and revision, and the conditions a submission must pass to be ranked) |
 | `schema/input.json`, `schema/output.json` | The task's input and output schemas |
 | `ARENA.md` | The arena page, rendered from `arena.yaml` |
 | `data/README.md` | The attached dataset and how to build dev items from it |
 | `CHANGELOG.md` | What changed and when |
 | `archived.yaml` | Only in an archived arena: its successor and the epochs it settled |
+
+## Conditions
+
+An arena without a `conditions` block ranks every eligible submission. With one, a submission is ranked in a pool only when every condition that gates that pool passes. Validators measure each condition after scoring, on the items the submission was scored on; a condition against the baseline uses only the items both answered. The conditions freeze when the epoch's submission window opens, and a later change applies from the next epoch.
+
+```yaml
+conditions:
+  baseline:
+    model: org/baseline-model
+    revision: 0123456789abcdef0123456789abcdef01234567
+  rules:
+    - name: no_worse_than_baseline
+      metric: pass_rate
+      params: {part: slm}
+      against: baseline
+      compare: at_least
+      margin: -0.02
+    - name: slm_floor
+      metric: wilson_lower_bound
+      against: 0.6
+      compare: at_least
+      pools: [slm]
+```
+
+| Field | Meaning |
+|---|---|
+| `baseline` | Any model and revision the conditions compare against. It need not be the base model miners train from. |
+| `name` | Lowercase letters, digits and underscores, unique in the arena; at most 16 conditions |
+| `metric` | A metric name from the validators' registry; a metric only one arena uses is named `grader.metric` |
+| `params` | Optional parameters, checked against the ones the metric declares |
+| `against` | `baseline`, the baseline's value on the same items, or a fixed number |
+| `compare` | `above`, `at_least`, `below` or `at_most` |
+| `margin` | Optional, default 0, added to the reference; may be negative |
+| `ratio` | Optional, default 1, multiplies the reference; above 0 |
+| `pools` | Optional list of pools the condition gates; with no list it gates every pool |
+
+The target is `reference × ratio + margin`, where the reference is the value `against` names.
+
+| `compare` | Passes when | Tolerance |
+|---|---|---|
+| `above` | measured > target | a negative margin lets the submission fall short of the reference by up to that much |
+| `at_least` | measured ≥ target | a negative margin lets the submission fall short of the reference by up to that much |
+| `below` | measured < target | a positive margin lets the submission exceed the reference by up to that much |
+| `at_most` | measured ≤ target | a positive margin lets the submission exceed the reference by up to that much |
+
+A metric that compares the submission with the baseline itself, such as a lower bound on the per item difference or a copy check, takes a fixed number in `against`. The standard metrics are `pass_rate`, `mean_item_score`, `wilson_lower_bound` (parameter `z`, default 1.645) and `p95_latency_ms` (parameter `field`: `latency_ms`, `ttft_ms` or `tpot_ms`), each with `part` (default `slm`, or a full system floor such as `system/0.9`). Graders add their own; the validators' registry in microtensor-subnet lists every metric and its parameters.
 
 ## Shared files
 

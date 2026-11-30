@@ -7,7 +7,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-SOURCES = ("openhands", "coderforge", "claude_code", "synth", "pi")
+SOURCES = (
+    "openhands",
+    "coderforge",
+    "openswe",
+    "claude_code",
+    "swe_chat",
+    "compact_bench",
+    "synth",
+    "pi",
+    "gen",
+)
 PI_CONTEXT = ("message", "custom_message", "branch_summary", "compaction")
 KINDS = ("read", "edit", "run", "test", "search", "install", "other")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -445,7 +455,35 @@ def parse(row: Mapping[str, Any], source: str) -> Session:
             licence=str(row.get("license") or ""),
             created_at=str(row.get("created_at") or ""),
         )
-    elif source in ("claude_code", "synth"):
+    elif source == "openswe":
+        messages = _loads(row.get("messages")) or []
+        resolved = row.get("resolved")
+        session = Session(
+            session_id=str(row.get("trajectory_id") or row.get("instance_id") or ""),
+            repo=str(row.get("repo") or "").split("/")[-1]
+            or _repo_of(str(row.get("instance_id") or "")),
+            source=source,
+            steps=_openhands_steps(messages),
+            resolved=bool(resolved) if resolved in (0, 1) else None,
+            licence=str(row.get("license") or ""),
+            created_at=str(row.get("created_at") or ""),
+        )
+    elif source in ("swe_chat", "compact_bench"):
+        messages = _loads(row.get("messages")) or []
+        openai = any(
+            isinstance(m, Mapping) and (m.get("role") == "tool" or m.get("tool_calls"))
+            for m in messages
+        )
+        session = Session(
+            session_id=str(row.get("session_id") or ""),
+            repo=str(row.get("repo") or "").split("/")[-1],
+            source=source,
+            steps=_openhands_steps(messages) if openai else _claude_steps(messages),
+            licence=str(row.get("license") or ""),
+            created_at=str(row.get("recorded_at") or row.get("created_at") or ""),
+            root=str(row.get("root") or ""),
+        )
+    elif source in ("claude_code", "synth", "gen"):
         messages = _loads(row.get("messages")) or []
         session = Session(
             session_id=str(row.get("session_id") or ""),
@@ -455,7 +493,9 @@ def parse(row: Mapping[str, Any], source: str) -> Session:
             resolved=row.get("resolved") if isinstance(row.get("resolved"), bool) else None,
             image=str(row.get("image") or ""),
             licence=str(row.get("license") or ""),
-            created_at=str(row.get("recorded_at") or row.get("created_at") or ""),
+            created_at=str(
+                row.get("published_at") or row.get("recorded_at") or row.get("created_at") or ""
+            ),
             root=str(row.get("root") or ""),
         )
     elif source == "pi":

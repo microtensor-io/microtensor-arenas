@@ -22,6 +22,8 @@ PYTEST_TAIL = re.compile(
 PASSED = re.compile(r"\b(\d+) passed\b")
 FAILED = re.compile(r"\b(\d+) (?:failed|error)s?\b")
 MISSING = ("No such file or directory", "does not exist", "not found", "cannot access")
+CONTINUED = "This session is being continued from a previous conversation"
+INTENT = "Primary Request and Intent:"
 
 
 def _add(found: list[str], value: str) -> None:
@@ -114,6 +116,11 @@ def next_action(session: Session, cut: int) -> tuple[str, str] | None:
 
 def goal_of(session: Session) -> str:
     text = session.steps[0].text if session.steps else ""
+    if text.lstrip().startswith(CONTINUED):
+        at = text.find(INTENT)
+        if at < 0:
+            return ""
+        text = text[at + len(INTENT) :]
     found = re.search(
         r"<(?:issue|pr_description|task)>\s*(.*?)\s*</(?:issue|pr_description|task)>",
         text,

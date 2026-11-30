@@ -105,7 +105,8 @@ def test_every_arena_pays_two_pools_on_the_checked_profile() -> None:
         built = definition.build(arena_id, genesis_block=1, sample_database="0" * 64)
         body = built["definition"]
         assert set(body["item_counts"]) == {"slm", "system"}
-        assert min(body["item_counts"].values()) >= body["scoring"]["min_items"]
+        for pool, count in body["item_counts"].items():
+            assert count >= definition.min_items(body["scoring"], pool)
         assert body["spec"]["scoring"]["shares"] == {"slm": 60, "system": 40}
         assert body["scoring"]["empty_pools"] == "burn"
         assert not set(body["serving"]) & {"cap_schedule", "floor_epochs", "floor_share"}

@@ -37,6 +37,7 @@ MINER_SETTLE_MARGIN = 1800
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
 POOLS = ("slm", "system")
+ITEM_RULES = ("twins", "one_per_session")
 SPOT_CHECKED_PROFILES = ("P1",)
 SCORING: dict[str, Any] = {
     "wilson_z": 1.645,
@@ -53,6 +54,17 @@ SCORING: dict[str, Any] = {
     "router": "floors_brier",
     "min_items": 25,
 }
+OPTIONAL_SCORING = ("rank_payout", "unpaid_ranks")
+MAX_PAID_RANKS = 16
+RENORMALISE = "renormalise"
+UNPAID_RANKS = ("burn", RENORMALISE)
+BASELINE = "baseline"
+CONDITION_KEYS = ("name", "metric", "params", "against", "compare", "margin", "ratio", "pools")
+REQUIRED_CONDITION_KEYS = ("name", "metric", "against", "compare")
+COMPARES = ("above", "at_least", "below", "at_most")
+CONDITION_NAME = re.compile(r"^[a-z][a-z0-9_]{0,47}\Z")
+METRIC_NAME = re.compile(r"^[a-z][a-z0-9_]{0,47}(\.[a-z][a-z0-9_]{0,47})?\Z")
+MAX_CONDITIONS = 16
 
 
 def _folders() -> list[Path]:
@@ -122,7 +134,9 @@ def load(arena_id: str) -> dict[str, Any]:
     arena["envelope"] = envelopes.resolve(arena["envelope"])
     arena["scoring"] = scoring(arena)
     item_counts(arena)
+    item_rules(arena)
     arena["slm"] = {**arena["slm"], "bases": _bases(arena)}
+    conditions(arena)
     block = evaluation(arena)
     if block is not None:
         arena["profiles"] = {name: profiles()[name] for name in block.get("profiles") or []}
@@ -311,11 +325,117 @@ def evaluation(arena: dict[str, Any]) -> dict[str, Any] | None:
     return block
 
 
+def _finite_number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, int | float) and _finite(value)
+
+
+def _condition(raw: Any, index: int) -> dict[str, Any]:
+    where = f"conditions.rules[{index}]"
+    rule = _mapping(raw, where)
+    for key in rule:
+        if key not in CONDITION_KEYS:
+            raise ValueError(f"unknown key {key!r} in {where}")
+    for key in REQUIRED_CONDITION_KEYS:
+        if key not in rule:
+            raise ValueError(f"{where}.{key} is required")
+    if not isinstance(rule["name"], str) or not CONDITION_NAME.match(rule["name"]):
+        raise ValueError(f"{where}.name must be lowercase letters, digits and underscores")
+    if not isinstance(rule["metric"], str) or not METRIC_NAME.match(rule["metric"]):
+        raise ValueError(f"{where}.metric must name a metric from the validator's registry")
+    params = _mapping(rule.get("params") or {}, f"{where}.params")
+    for key, value in params.items():
+        if not isinstance(key, str) or not CONDITION_NAME.match(key):
+            raise ValueError(f"{where}.params has a key {key!r} that is not a plain name")
+        if not isinstance(value, str | bool) and not _finite_number(value):
+            raise ValueError(f"{where}.params.{key} must be text, a flag or a finite number")
+    if rule["against"] != BASELINE and not _finite_number(rule["against"]):
+        raise ValueError(f"{where}.against must be {BASELINE} or a number")
+    if rule["compare"] not in COMPARES:
+        raise ValueError(f"{where}.compare must be one of {', '.join(COMPARES)}")
+    if not _finite_number(rule.get("margin", 0)):
+        raise ValueError(f"{where}.margin must be a finite number")
+    if not _finite_number(rule.get("ratio", 1)) or rule.get("ratio", 1) <= 0:
+        raise ValueError(f"{where}.ratio must be a number above 0")
+    if "pools" in rule:
+        pools = rule["pools"]
+        if not isinstance(pools, list) or not pools:
+            raise ValueError(f"{where}.pools must list at least one pool")
+        for pool in pools:
+            if pool not in POOLS:
+                raise ValueError(f"{where}.pools names {pool!r}; pools are {', '.join(POOLS)}")
+        if len(set(pools)) != len(pools):
+            raise ValueError(f"{where}.pools repeats a pool")
+    return rule
+
+
+def conditions(arena: dict[str, Any]) -> dict[str, Any] | None:
+    if "conditions" not in arena:
+        return None
+    block = _mapping(arena["conditions"], "conditions")
+    for key in block:
+        if key not in ("baseline", "rules", "rank"):
+            raise ValueError(f"unknown key {key!r} in conditions")
+    for key in ("baseline", "rules"):
+        if key not in block:
+            raise ValueError(f"conditions.{key} is required")
+    if "rank" in block:
+        rank = _mapping(block["rank"], "conditions.rank")
+        for key in rank:
+            if key not in ("metric", "params"):
+                raise ValueError(f"unknown key {key!r} in conditions.rank")
+        if not isinstance(rank.get("metric"), str) or not METRIC_NAME.match(rank["metric"]):
+            raise ValueError(
+                "conditions.rank.metric must name a metric from the validator's registry"
+            )
+        for key, value in _mapping(rank.get("params") or {}, "conditions.rank.params").items():
+            if not isinstance(key, str) or not CONDITION_NAME.match(key):
+                raise ValueError(
+                    f"conditions.rank.params has a key {key!r} that is not a plain name"
+                )
+            if not isinstance(value, str | bool) and not _finite_number(value):
+                raise ValueError(
+                    f"conditions.rank.params.{key} must be text, a flag or a finite number"
+                )
+    baseline = _mapping(block["baseline"], "conditions.baseline")
+    _exact(baseline, ("model", "revision"), "conditions.baseline")
+    if not isinstance(baseline["model"], str) or "/" not in baseline["model"]:
+        raise ValueError("conditions.baseline.model must be a Hugging Face repository id")
+    if not isinstance(baseline["revision"], str) or not REVISION.match(baseline["revision"]):
+        raise ValueError("conditions.baseline.revision must be a 40 hex commit sha")
+    rules = block["rules"]
+    if not isinstance(rules, list) or not rules:
+        raise ValueError("conditions.rules must list at least one condition")
+    if len(rules) > MAX_CONDITIONS:
+        raise ValueError(f"conditions.rules holds at most {MAX_CONDITIONS} conditions")
+    names = [_condition(rule, index)["name"] for index, rule in enumerate(rules)]
+    if len(set(names)) != len(names):
+        raise ValueError("conditions.rules repeats a name")
+    return block
+
+
+def min_items(scoring: dict[str, Any], pool: str) -> int:
+    floor = scoring["min_items"]
+    if isinstance(floor, dict):
+        return int(floor[pool])
+    return int(floor)
+
+
+def _min_items(value: Any) -> None:
+    if isinstance(value, dict):
+        if set(value) != set(POOLS):
+            raise ValueError(f"scoring.min_items names every pool: {', '.join(POOLS)}")
+        for pool, count in value.items():
+            if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+                raise ValueError(f"scoring.min_items.{pool} must be a positive whole number")
+    elif isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("scoring.min_items must be a positive whole number or one per pool")
+
+
 def item_counts(arena: dict[str, Any]) -> dict[str, int]:
     counts = _mapping(arena.get("item_counts"), "item_counts")
     _counts(counts, POOLS, "item_counts")
-    floor = arena["scoring"]["min_items"]
     for pool, count in counts.items():
+        floor = min_items(arena["scoring"], pool)
         if count < floor:
             raise ValueError(
                 f"item_counts.{pool} is {count}, below scoring.min_items {floor}, so no miner "
@@ -324,14 +444,50 @@ def item_counts(arena: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
+def item_rules(arena: dict[str, Any]) -> dict[str, list[str]] | None:
+    if "item_rules" not in arena:
+        return None
+    block = _mapping(arena["item_rules"], "item_rules")
+    for key, value in block.items():
+        if key not in ITEM_RULES:
+            raise ValueError(f"unknown key {key!r} in item_rules")
+        pools = _listed(value, f"item_rules.{key}")
+        for pool in pools:
+            if pool not in POOLS:
+                raise ValueError(f"item_rules.{key} names {pool!r}; pools are {', '.join(POOLS)}")
+        if len(set(pools)) != len(pools):
+            raise ValueError(f"item_rules.{key} repeats a pool")
+    return block
+
+
 def scoring(arena: dict[str, Any]) -> dict[str, Any]:
     found = dict(SCORING)
     for key, value in (arena.get("scoring") or {}).items():
+        if key in OPTIONAL_SCORING:
+            found[key] = value
+            continue
         if key not in SCORING:
             raise ValueError(f"unknown scoring key {key!r}")
         default = SCORING[key]
         found[key] = {**default, **value} if isinstance(default, dict) and value else value
+    _min_items(found["min_items"])
+    _rank_payout(found)
     return found
+
+
+def _rank_payout(scoring: dict[str, Any]) -> None:
+    if "rank_payout" in scoring:
+        payout = scoring["rank_payout"]
+        if not isinstance(payout, list) or not 1 <= len(payout) <= MAX_PAID_RANKS:
+            raise ValueError(f"scoring.rank_payout lists 1 to {MAX_PAID_RANKS} percentages")
+        if any(not _finite_number(share) or share <= 0 for share in payout):
+            raise ValueError("scoring.rank_payout holds only positive percentages")
+        if abs(math.fsum(payout) - 100) > 1e-6:
+            raise ValueError("scoring.rank_payout must add up to 100")
+        if payout != sorted(payout, reverse=True):
+            raise ValueError("scoring.rank_payout must not rise with rank")
+    if scoring.get("unpaid_ranks", RENORMALISE) not in UNPAID_RANKS:
+        raise ValueError(f"scoring.unpaid_ranks is one of {', '.join(UNPAID_RANKS)}")
 
 
 SERVING_KEYS = (
@@ -577,6 +733,7 @@ def build(
         },
         "r_class": arena["r_class"],
         "item_counts": arena["item_counts"],
+        **({"item_rules": arena["item_rules"]} if arena.get("item_rules") else {}),
         "slm_prompt": slm["prompt"],
         "generation": {
             "stop": slm["stop"],
@@ -596,6 +753,8 @@ def build(
         body["grading"] = arena["grading"]
     if arena.get("source"):
         body["source"] = arena["source"]
+    if arena.get("conditions"):
+        body["conditions"] = arena["conditions"]
     if arena["task"] == "sql_generation":
         if not sample_database:
             raise ValueError("sql_gen needs the sha256 of its sample database")
