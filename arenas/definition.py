@@ -25,14 +25,13 @@ EVALUATION_KEYS = (
     "grader_type",
     "release",
     "images",
-    "probe",
     "spot_check",
     "ban",
     "canaries",
     "relay_allowance_micros",
     "computed_cost",
 )
-OPTIONAL_EVALUATION_KEYS = ("resume",)
+OPTIONAL_EVALUATION_KEYS = ("resume", "probe")
 MINER_SETTLE_MARGIN = 1800
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
@@ -54,7 +53,7 @@ SCORING: dict[str, Any] = {
     "router": "floors_brier",
     "min_items": 25,
 }
-OPTIONAL_SCORING = ("rank_payout", "unpaid_ranks")
+OPTIONAL_SCORING = ("rank_payout", "unpaid_ranks", "margin")
 MAX_PAID_RANKS = 16
 RENORMALISE = "renormalise"
 UNPAID_RANKS = ("burn", RENORMALISE)
@@ -65,6 +64,9 @@ COMPARES = ("above", "at_least", "below", "at_most")
 CONDITION_NAME = re.compile(r"^[a-z][a-z0-9_]{0,47}\Z")
 METRIC_NAME = re.compile(r"^[a-z][a-z0-9_]{0,47}(\.[a-z][a-z0-9_]{0,47})?\Z")
 MAX_CONDITIONS = 16
+LICENCE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,63}\Z")
+HANDOVERS = ("keep_previous",)
+RULE_ROWS = "rules"
 
 
 def _folders() -> list[Path]:
@@ -137,6 +139,7 @@ def load(arena_id: str) -> dict[str, Any]:
     item_rules(arena)
     arena["slm"] = {**arena["slm"], "bases": _bases(arena)}
     conditions(arena)
+    rule_rows(arena)
     block = evaluation(arena)
     if block is not None:
         arena["profiles"] = {name: profiles()[name] for name in block.get("profiles") or []}
@@ -294,6 +297,8 @@ def evaluation(arena: dict[str, Any]) -> dict[str, Any] | None:
         for key in EVALUATION_KEYS:
             if key not in block:
                 raise ValueError(f"evaluation.{key} is required")
+        if block.get("grader_type") == "model_assisted" and "probe" not in block:
+            raise ValueError("evaluation.probe is needed for a model assisted grader")
     if "profiles" in block:
         _profiles(block["profiles"])
     if "grader_type" in block and block["grader_type"] not in GRADER_TYPES:
@@ -488,6 +493,57 @@ def _rank_payout(scoring: dict[str, Any]) -> None:
             raise ValueError("scoring.rank_payout must not rise with rank")
     if scoring.get("unpaid_ranks", RENORMALISE) not in UNPAID_RANKS:
         raise ValueError(f"scoring.unpaid_ranks is one of {', '.join(UNPAID_RANKS)}")
+    if "margin" in scoring:
+        margin = scoring["margin"]
+        if not _finite_number(margin) or not 0 <= margin < 1:
+            raise ValueError("scoring.margin must be a fraction")
+
+
+def licences(arena: dict[str, Any]) -> list[str]:
+    bases = {b["licence"] for b in arena["slm"]["bases"]}
+    listed = arena["slm"].get("allowed_licenses")
+    if listed is None:
+        return sorted(bases)
+    if not isinstance(listed, list) or not listed:
+        raise ValueError("slm.allowed_licenses must list at least one licence")
+    for name in listed:
+        if not isinstance(name, str) or not LICENCE.match(name):
+            raise ValueError(f"slm.allowed_licenses holds {name!r}, which is not a licence id")
+    if len(set(listed)) != len(listed):
+        raise ValueError("slm.allowed_licenses repeats a licence")
+    missing = bases - set(listed)
+    if missing:
+        raise ValueError(f"slm.allowed_licenses must keep {', '.join(sorted(missing))}")
+    return sorted(listed)
+
+
+def entry_rules(arena: dict[str, Any]) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    single = arena.get("one_entry_per_coldkey", False)
+    if not isinstance(single, bool):
+        raise ValueError("one_entry_per_coldkey must be true or false")
+    if single:
+        found["one_entry_per_coldkey"] = True
+    handover = arena.get("handover")
+    if handover is not None:
+        if handover not in HANDOVERS:
+            raise ValueError(f"handover must be one of {', '.join(HANDOVERS)}")
+        found["handover"] = handover
+    return found
+
+
+def rule_rows(arena: dict[str, Any]) -> list[list[str]]:
+    rows = arena.get(RULE_ROWS) or []
+    if not isinstance(rows, list):
+        raise ValueError(f"{RULE_ROWS} must be a list of [name, text] rows")
+    for row in rows:
+        if (
+            not isinstance(row, list)
+            or len(row) != 2
+            or not all(isinstance(cell, str) and cell.strip() for cell in row)
+        ):
+            raise ValueError(f"each row in {RULE_ROWS} is [name, text]")
+    return [list(row) for row in rows]
 
 
 SERVING_KEYS = (
@@ -699,7 +755,7 @@ def build(
         "task": arena["task"],
         "aliases": arena.get("aliases", []),
         "slm_model_class": slm.get("model_class", "AutoModelForCausalLM"),
-        "allowed_licenses": sorted({b["licence"] for b in slm["bases"]}),
+        "allowed_licenses": licences(arena),
         "allowed_bases": [b["model"] for b in slm["bases"]],
         "allowed_formats": envelope["limits"]["precision"],
         "schemas": arena["schemas"],
@@ -734,6 +790,7 @@ def build(
         "r_class": arena["r_class"],
         "item_counts": arena["item_counts"],
         **({"item_rules": arena["item_rules"]} if arena.get("item_rules") else {}),
+        **entry_rules(arena),
         "slm_prompt": slm["prompt"],
         "generation": {
             "stop": slm["stop"],
