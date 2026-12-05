@@ -29,11 +29,19 @@ COUNTS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"
 
 def _ranks(scoring: dict[str, Any]) -> str:
     payout = list(scoring.get("rank_payout") or RANK_PAYOUT)
-    count = COUNTS[len(payout) - 1] if len(payout) <= len(COUNTS) else str(len(payout))
-    shares = f"{', '.join(f'{p:g}%' for p in payout[:-1])} and {payout[-1]:g}%"
-    found = f"the top {count} eligible miners get {shares}."
-    if scoring.get("unpaid_ranks") == "burn":
-        found += " When fewer are eligible, the shares of the unfilled ranks burn."
+    if len(payout) == 1:
+        found = "the top eligible miner gets 100%."
+    else:
+        count = COUNTS[len(payout) - 1] if len(payout) <= len(COUNTS) else str(len(payout))
+        shares = f"{', '.join(f'{p:g}%' for p in payout[:-1])} and {payout[-1]:g}%"
+        found = f"the top {count} eligible miners get {shares}."
+        if scoring.get("unpaid_ranks") == "burn":
+            found += " When fewer are eligible, the shares of the unfilled ranks burn."
+    if scoring.get("margin"):
+        found += (
+            f" Scores within {scoring['margin']:g} of the pool's best count as tied, and the "
+            "earliest commit wins."
+        )
     return found
 
 
@@ -396,6 +404,17 @@ def _evaluation(arena: dict[str, Any]) -> dict[str, Any]:
         rows.append(
             ["Relay allowance", f"${block['relay_allowance_micros'] / 1e6:g} per miner per epoch"]
         )
+    if arena.get("one_entry_per_coldkey"):
+        rows.append(
+            [
+                "Entries",
+                (
+                    "one per coldkey per epoch; the earliest commit keeps it and a later entry "
+                    "from another hotkey of the same coldkey is refused"
+                ),
+            ]
+        )
+    rows += [list(row) for row in arena.get("rules") or []]
     if "computed_cost" in block:
         cost = block["computed_cost"]
         weights = ", ".join(f"{k} {v:g}" for k, v in cost["bytes_per_weight"].items())
@@ -453,6 +472,7 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
                 for b in slm["bases"]
             ],
             "reference": slm["reference"],
+            "licences": slm.get("allowed_licenses") or [],
             "dataset": slm.get("dataset"),
             "evaluation": [*slm["evaluation"], *mechanism(scoring, envelope)],
         },
@@ -675,6 +695,7 @@ def markdown(page: dict[str, Any]) -> str:
         "",
         f"Reference model: `{reference['model']}` at `{reference['revision'][:12]}`",
         "",
+        *_licences(slm.get("licences") or []),
         "**Dataset**",
         "",
         *_dataset(slm.get("dataset")),
@@ -753,6 +774,19 @@ def markdown(page: dict[str, Any]) -> str:
     if page.get("evaluation"):
         lines += _evaluation_section(page["evaluation"])
     return "\n".join(lines)
+
+
+def _licences(names: list[str]) -> list[str]:
+    if not names:
+        return []
+    listed = ", ".join(f"`{name}`" for name in sorted(names))
+    return [
+        (
+            f"Submission licences: the model card's `license` is one of {listed}, or `other` "
+            "with `license_name: microtensor-submission`"
+        ),
+        "",
+    ]
 
 
 def _part(heading: str, part: dict[str, Any]) -> list[str]:
