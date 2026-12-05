@@ -181,7 +181,7 @@ n ≥ 95 and S_sys > 0
 |---|---|
 | 60% | 40% |
 
-The two pools share all of the subnet's miner emission; no share goes to serving or compute. Within each pool the top eligible miner gets 100%. Scores within 0.01 of the pool's best count as tied, and the earliest commit wins. Published scores move on a 0.01 ladder. Empty pools burn. The harness, router and escalation repair have no pools of their own and count through the full system.
+All of the subnet's miner emission goes to one winner; no share goes to serving or compute. Every eligible entry is ranked on one combined score, 0.6 × its specialist model score + 0.4 × its full system score, where a pool the entry is not eligible in counts 0. Scores within 0.01 of the best count as tied, and the earliest commit wins. When no entry is eligible, the emission burns. Published scores move on a 0.01 ladder. The harness, router and escalation repair have no pools of their own and count through the full system.
 
 **Items per epoch**
 
@@ -241,6 +241,10 @@ Ranked among the submissions that pass, in the specialist model pool: `context_c
 | Entries | Grading |
 |---|---|
 | one per coldkey per epoch; the earliest commit keeps it and a later entry from another hotkey of the same coldkey is refused | no probe model: the item score uses the format gate, the compression gate, hallucination and key fact recall only |
+
+| Ranking | Fee |
+|---|---|
+| the specialist model score is clean recall, the mean of recall × (1 − hallucination) over the items, for entries that pass every condition | none: submissions are free |
 
 | Required files | Architecture |
 |---|---|

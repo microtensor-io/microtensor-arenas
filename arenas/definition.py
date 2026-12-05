@@ -53,7 +53,7 @@ SCORING: dict[str, Any] = {
     "router": "floors_brier",
     "min_items": 25,
 }
-OPTIONAL_SCORING = ("rank_payout", "unpaid_ranks", "margin")
+OPTIONAL_SCORING = ("rank_payout", "unpaid_ranks", "margin", "winner_takes_all")
 MAX_PAID_RANKS = 16
 RENORMALISE = "renormalise"
 UNPAID_RANKS = ("burn", RENORMALISE)
@@ -493,6 +493,8 @@ def _rank_payout(scoring: dict[str, Any]) -> None:
             raise ValueError("scoring.rank_payout must not rise with rank")
     if scoring.get("unpaid_ranks", RENORMALISE) not in UNPAID_RANKS:
         raise ValueError(f"scoring.unpaid_ranks is one of {', '.join(UNPAID_RANKS)}")
+    if not isinstance(scoring.get("winner_takes_all", False), bool):
+        raise ValueError("scoring.winner_takes_all must be true or false")
     if "margin" in scoring:
         margin = scoring["margin"]
         if not _finite_number(margin) or not 0 <= margin < 1:
