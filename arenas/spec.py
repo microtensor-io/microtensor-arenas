@@ -45,6 +45,22 @@ def _ranks(scoring: dict[str, Any]) -> str:
     return found
 
 
+def _winner(scoring: dict[str, Any]) -> str:
+    slm, system = (share / 100 for _, _, share in POOLS)
+    found = (
+        "All of the subnet's miner emission goes to one winner; no share goes to serving or "
+        "compute. Every eligible entry is ranked on one combined score, "
+        f"{slm:g} × its specialist model score + {system:g} × its full system score, where a "
+        "pool the entry is not eligible in counts 0."
+    )
+    if scoring.get("margin"):
+        found += (
+            f" Scores within {scoring['margin']:g} of the best count as tied, and the earliest "
+            "commit wins."
+        )
+    return found + " When no entry is eligible, the emission burns."
+
+
 def _floor(scoring: dict[str, Any], pool: str) -> int:
     found = scoring["min_items"]
     return int(found[pool]) if isinstance(found, dict) else int(found)
@@ -529,7 +545,11 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
             "rows": [[name, f"{share}%"] for _, name, share in POOLS],
             "shares": {pool: share for pool, _, share in POOLS},
             "split": (
-                "The two pools share all of the subnet's miner emission; no share goes to "
+                f"{_winner(scoring)} Published scores move on a {LADDER_STEP:g} ladder. The "
+                "harness, router and escalation repair have no pools of their own and count "
+                "through the full system."
+                if scoring.get("winner_takes_all")
+                else "The two pools share all of the subnet's miner emission; no share goes to "
                 f"serving or compute. Within each pool {_ranks(scoring)} "
                 f"Published scores move on a {LADDER_STEP:g} ladder. {empty} The harness, router "
                 "and escalation repair have no pools of their own and count through the full "

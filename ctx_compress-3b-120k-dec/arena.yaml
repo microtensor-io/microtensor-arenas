@@ -5,8 +5,8 @@ network: mainnet
 task: context_compression
 aliases: []
 timing:
-  epoch_blocks: 29100
-  commit_blocks: 7200
+  epoch_blocks: 30900
+  commit_blocks: 9000
   settle_margin: 14399
 
 evaluation:
@@ -134,6 +134,7 @@ scoring:
   rank_payout: [100]
   unpaid_ranks: burn
   margin: 0.01
+  winner_takes_all: true
   router: brier_auroc
   min_items: {slm: 100, system: 95}
 
@@ -225,6 +226,8 @@ one_entry_per_coldkey: true
 handover: keep_previous
 rules:
   - [Grading, "no probe model: the item score uses the format gate, the compression gate, hallucination and key fact recall only"]
+  - [Ranking, "the specialist model score is clean recall, the mean of recall × (1 − hallucination) over the items, for entries that pass every condition"]
+  - [Fee, "none: submissions are free"]
   - [Required files, "README.md with a model card, LICENSE, config.json, tokenizer.json and tokenizer_config.json; a GGUF upload needs README.md and LICENSE; checked when the entry comes in and again by validators"]
   - [Architecture, "the exact config of ibm-granite/granite-4.0-h-micro; every tensor name and shape equal to the base, with the same parameter count; no more zero weights than the base in the same format plus 2 points; only the formats the envelope lists; cost and speed are scored on the base parameter count; checked when the entry comes in and again by validators"]
   - [Rerun, "any spot check mismatch reruns the whole transcript; outputs edited after generation are banned like a spot check failure, while hardware drift is not"]
