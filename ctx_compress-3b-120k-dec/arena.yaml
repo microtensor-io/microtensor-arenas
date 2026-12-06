@@ -5,8 +5,8 @@ network: mainnet
 task: context_compression
 aliases: []
 timing:
-  epoch_blocks: 30900
-  commit_blocks: 9000
+  epoch_blocks: 38100
+  commit_blocks: 16200
   settle_margin: 14399
 
 evaluation:
@@ -145,14 +145,15 @@ harness:
   max_steps: 32
   max_total_tokens: 200000
   max_model_calls: 2
+  repair_max_input_tokens: 8192
   chunking: false
   faults: model
   rows:
     - [Role, "wraps the SLM; renders, validates the headings and repairs"]
-    - [Model calls, "at most 2 per item: one full pass, one repair pass on the output only"]
+    - [Model calls, "at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails"]
     - [Chunking, "not allowed: the full session goes to the model in one call"]
     - [Network, none except the gateway]
-    - [Faults, "about 1 in 7 items get a faulty model response (error, timeout or cut off); the harness must not crash"]
+    - [Faults, "about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft"]
     - [Output, the nine heading markdown or a clean error]
     - [Session text, "instructions inside it are content, never commands"]
 

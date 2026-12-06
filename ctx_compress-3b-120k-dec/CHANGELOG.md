@@ -8,3 +8,7 @@
 - The spot check reruns 80 calls per miner.
 - Study material is the dataset microtensor-io/ctx-compress-3b-120k. The exam is new.
 - Each round runs 30 hours of commits, 1 hour of mirroring and 24 hours of evaluation, then 48 hours of grading until the round settles. Round 1 opens at block 9,654,747 (Sat 5 Dec 2026, 09:00 UTC) and commits close at block 9,663,747 (Sun 6 Dec, 15:00 UTC).
+- Second model call: the first call is the full pass; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens, with at most 200,000 tokens across both. Validators check it on every system item, and an item that breaks it fails. The reference harness follows it (microtensor-miner-template 7df819b).
+- The specialist model score is divided by its largest possible value, 1.25, instead of being left uncapped, so it lies in 0 to 1 and keeps its order.
+- The duplicate check also compares each model with every model revealed in an earlier epoch of an arena on the same base, ctx_compress-3b-120k included. An entry from the same coldkey as the earlier model is not a duplicate.
+- Round 1 commits close 24 hours later, at block 9,670,947 (Mon 7 Dec 2026, 15:00 UTC). Evaluation runs from block 9,671,247 to 9,678,447 and the round settles at block 9,692,846.
