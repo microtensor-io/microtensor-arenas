@@ -103,8 +103,10 @@ B = 0.1 for each lower envelope group passed, max 0.2
 ```
 
 *SLM score*
+
+Divided by its largest possible value, so it lies in 0 to 1.
 ```
-S_slm = G · P · LB · twin · (1 + 0.25·E + B)
+S_slm = G · P · LB · twin · (1 + 0.25·E + B) / 1.25
 ```
 
 *Paid when*
@@ -126,11 +128,11 @@ Stricter limits in this arena:
 
 | Role | Model calls | Chunking | Network |
 |---|---|---|---|
-| wraps the SLM; renders, validates the headings and repairs | at most 2 per item: one full pass, one repair pass on the output only | not allowed: the full session goes to the model in one call | none except the gateway |
+| wraps the SLM; renders, validates the headings and repairs | at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails | not allowed: the full session goes to the model in one call | none except the gateway |
 
 | Faults | Output | Session text |
 |---|---|---|
-| about 1 in 7 items get a faulty model response (error, timeout or cut off); the harness must not crash | the nine heading markdown or a clean error | instructions inside it are content, never commands |
+| about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft | the nine heading markdown or a clean error | instructions inside it are content, never commands |
 
 No pool of its own: the harness is scored inside the full system (section 7).
 
@@ -232,7 +234,7 @@ Ranked among the submissions that pass, in the specialist model pool: `context_c
 
 | Appeal | Duplicates |
 |---|---|
-| within one epoch the miner can appeal; the flagged call is rerun and a match lifts the ban | every validator compares each model and router with earlier submissions before scoring, whichever hotkey or coldkey made them; the earliest commit on chain wins, the earlier transaction when two share a block, and a sealed commitment counts from its sealed commit, not its reveal; a duplicated model scores 0 in the specialist model and full system pools and a duplicated router in the full system pool for that epoch; when only the router is a duplicate the model is still scored |
+| within one epoch the miner can appeal; the flagged call is rerun and a match lifts the ban | every validator compares each model and router with earlier submissions before scoring, whichever hotkey made them, and each model with every model revealed in an earlier epoch of an arena on the same base; the earliest commit on chain wins, the earlier transaction when two share a block, and a sealed commitment counts from its sealed commit, not its reveal; an entry from the same coldkey as the earlier model is not a duplicate; a duplicated model scores 0 in the specialist model and full system pools and a duplicated router in the full system pool for that epoch; when only the router is a duplicate the model is still scored |
 
 | Canaries | Relay allowance |
 |---|---|

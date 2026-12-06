@@ -188,6 +188,7 @@ def mechanism(scoring: dict[str, Any], envelope: dict[str, Any]) -> list[dict[st
             }
         )
     bonus = ""
+    ceiling = 1 + efficiency["range"]
     if edge:
         entry = {
             "name": "Edge bonus",
@@ -200,13 +201,20 @@ def mechanism(scoring: dict[str, Any], envelope: dict[str, Any]) -> list[dict[st
             entry["note"] = "0 in this arena: its inputs are longer than every lower group allows."
         items.append(entry)
         bonus = " + B"
+        if edge.get("applies") is not False:
+            ceiling += edge["max"]
     inner = f"G · {'P · ' if per_item else ''}LB · twin · (1 + {efficiency['range']:g}·E{bonus})"
     items += [
         {
             "name": "SLM score",
             "formula": f"S_slm = clamp(0, 1, {inner})"
             if scoring.get("cap")
-            else f"S_slm = {inner}",
+            else f"S_slm = {inner} / {ceiling:g}",
+            **(
+                {}
+                if scoring.get("cap")
+                else {"note": "Divided by its largest possible value, so it lies in 0 to 1."}
+            ),
         },
         {
             "name": "Paid when",
@@ -397,9 +405,11 @@ def _evaluation(arena: dict[str, Any]) -> dict[str, Any]:
             "Duplicates",
             (
                 "every validator compares each model and router with earlier submissions before "
-                "scoring, whichever hotkey or coldkey made them; the earliest commit on chain "
+                "scoring, whichever hotkey made them, and each model with every model revealed in "
+                "an earlier epoch of an arena on the same base; the earliest commit on chain "
                 "wins, the earlier transaction when two share a block, and a sealed commitment "
-                "counts from its sealed commit, not its reveal; a duplicated model scores 0 in "
+                "counts from its sealed commit, not its reveal; an entry from the same coldkey as "
+                "the earlier model is not a duplicate; a duplicated model scores 0 in "
                 "the specialist model and full system pools and a duplicated router in the full "
                 "system pool for that epoch; when only the router is a duplicate the model is "
                 "still scored"

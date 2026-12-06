@@ -784,6 +784,7 @@ def build(
                     "max_steps",
                     "max_total_tokens",
                     "max_model_calls",
+                    "repair_max_input_tokens",
                     "faults",
                 )
                 if key in harness
