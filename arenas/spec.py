@@ -574,6 +574,8 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
         page["evaluation"] = _evaluation(arena)
     if arena.get("conditions"):
         page["conditions"] = _conditions(arena["conditions"])
+    if arena.get("penalties"):
+        page["penalties"] = [list(map(str, row)) for row in arena["penalties"].get("rows") or []]
     return page
 
 
@@ -762,6 +764,8 @@ def markdown(page: dict[str, Any]) -> str:
     ]
     if page.get("item_rules"):
         lines += [page["item_rules"], ""]
+    if page.get("penalties"):
+        lines += ["**Penalties**", "", *_table(("Rule", "Meaning"), page["penalties"]), ""]
     if page.get("conditions"):
         baseline = page["conditions"]["baseline"]
         lines += [

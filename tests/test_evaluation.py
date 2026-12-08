@@ -245,3 +245,26 @@ def test_frontier_entries_are_validated(change, message: str) -> None:
     change(frontier[0])
     with pytest.raises(ValueError, match=message):
         definition.checked_frontier(frontier)
+
+
+def test_penalties_pass_into_the_definition_and_render() -> None:
+    built = definition.build("ctx_compress-3b-120k-dec", genesis_block=0)["definition"]
+    assert built["penalties"] == {"penalised_can_win": False, "row_share_percent": 2}
+    assert built["limits"]["harness"]["own_cap_cut_percent"] == 50
+    page = spec.markdown(spec.build(definition.load("ctx_compress-3b-120k-dec")))
+    assert "**Penalties**" in page and "| R5 Same operator |" in page
+
+
+@pytest.mark.parametrize(
+    ("block", "message"),
+    [
+        ({"penalised_can_win": "no"}, "true or false"),
+        ({"row_share_percent": 0}, "above 0"),
+        ({"row_share_percent": True}, "above 0"),
+        ({"tiers": []}, "unknown key"),
+        ({"rows": [["R1"]]}, "pairs"),
+    ],
+)
+def test_bad_penalties_are_refused(block: dict[str, object], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        definition.checked_penalties({"penalties": block})

@@ -519,6 +519,32 @@ def licences(arena: dict[str, Any]) -> list[str]:
     return sorted(listed)
 
 
+PENALTY_KEYS = ("penalised_can_win", "row_share_percent", "rows")
+
+
+def checked_penalties(arena: dict[str, Any]) -> dict[str, Any]:
+    block = arena.get("penalties")
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        raise ValueError("penalties must be a mapping")
+    for key in block:
+        if key not in PENALTY_KEYS:
+            raise ValueError(f"unknown key {key!r} in penalties")
+    can_win = block.get("penalised_can_win", False)
+    if not isinstance(can_win, bool):
+        raise ValueError("penalties.penalised_can_win must be true or false")
+    share = block.get("row_share_percent", 2)
+    if isinstance(share, bool) or not isinstance(share, int | float) or not 0 < share <= 100:
+        raise ValueError("penalties.row_share_percent must be above 0 and at most 100")
+    rows = block.get("rows", [])
+    if not isinstance(rows, list) or any(
+        not isinstance(row, list) or len(row) != 2 for row in rows
+    ):
+        raise ValueError("penalties.rows is a list of [name, text] pairs")
+    return {"penalties": {"penalised_can_win": can_win, "row_share_percent": share}}
+
+
 def entry_rules(arena: dict[str, Any]) -> dict[str, Any]:
     found: dict[str, Any] = {}
     single = arena.get("one_entry_per_coldkey", False)
@@ -798,6 +824,7 @@ def build(
         "item_counts": arena["item_counts"],
         **({"item_rules": arena["item_rules"]} if arena.get("item_rules") else {}),
         **entry_rules(arena),
+        **checked_penalties(arena),
         "slm_prompt": slm["prompt"],
         "generation": {
             "stop": slm["stop"],

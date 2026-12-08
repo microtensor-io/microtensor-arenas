@@ -128,11 +128,11 @@ Stricter limits in this arena:
 
 | Role | Model calls | Output cap | Chunking |
 |---|---|---|---|
-| wraps the SLM; renders, validates the headings and repairs | at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails; the first call that gets a reply must send the arena's specialist prompt exactly as the spec renders it for the item, with nothing added, removed or rewritten, and an entry that breaks this on any system item is out | the harness may ask the model for fewer than 3,072 tokens, but an entry whose own cap cuts the model off on more than half of its answered system items is out | not allowed: the full session goes to the model in one call |
+| wraps the SLM; renders, validates the headings and repairs | at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails; the first call that gets a reply must send the arena's specialist prompt exactly as the spec renders it for the item, with the arena's stop strings, nothing added, removed or rewritten, and no extra stop string other than the model's own turn markers (R2) | the harness may ask the model for fewer than 3,072 tokens, but a system item its own cap cuts off scores 0 (R4) | not allowed: the full session goes to the model in one call |
 
 | Network | Faults | Shared harness | Code review |
 |---|---|---|---|
-| none except the gateway | about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft; a malformed or cut off first reply answered with no second model call and no relay escalation is charged 8,000 micros, about the relay repair it skipped | entries whose harness files are identical apart from manifest.json, with at least one file that is not from the public miner template, are all out, whichever committed first; code shared in part is reviewed and can put every entry that shares it out | the coordinator reviews every harness; an entry is removed after review if it scores its drafts with a copy of the validator's grader, rewrites answers into the grader's question wording, swaps or blurs names the session never mentions, or reports full confidence without asking its own router |
+| none except the gateway | about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft; a malformed or cut off first reply answered with no second model call and no relay escalation is charged 8,000 micros, about the relay repair it skipped (R6) | entries whose harness files are identical apart from manifest.json, with at least one file that is not from the public miner template, are one operator: only the earliest commit counts and the rest score 0 (R5) | the coordinator reviews every harness; after the review is confirmed, the items where the harness scores its drafts with a copy of the validator's grader, rewrites answers into the grader's question wording, swaps or blurs names the session never mentions, or reports full confidence without asking its own router score 0 and the entry is penalised (R3) |
 
 | Output | Session text |
 |---|---|
@@ -196,6 +196,25 @@ All of the subnet's miner emission goes to one winner; no share goes to serving 
 | 100 | 100 |
 
 Only slm items come with a twin; system items have none. Within slm, every original comes from a different session.
+
+**Penalties**
+
+| Rule | Meaning |
+|---|---|
+| R1 No full pass | the first model call does not carry the whole session; validator replay |
+| R2 Prompt tampering | the first answered call is not exactly the arena's prompt, or adds a stop string that is not one of the model's turn markers; validator replay |
+| R3 Harness writes the content | a copied grader, the grader's question wording, swapped or blurred names, or a skipped router; coordinator code review, applied only once the review is confirmed and listed in the signed review document |
+| R4 Deliberate truncation | the harness's own output cap cuts the model off; validator replay |
+| R5 Same operator | harness files identical apart from manifest.json; only the earliest commit counts, the rest score 0 |
+| R6 Relay dodging | a malformed or cut off first reply kept with no second model call and no relay escalation; charged 8,000 micros per row; never moves the tier |
+| Broken items | a system item with an R1 to R4 break scores 0 at every quality floor |
+| Clean | no tier rule below applies; only broken items score 0 |
+| Penalised | R2 on any item, R3 confirmed, R4 on more than half of the answered system items, or R1 and R4 together on more than 2% of the scored system items |
+| Banned | proven edited or forged transcripts: score 0 and the existing 3 epoch ban |
+| Duplicate | R5: score 0 |
+| Order | tier, then the combined score (60% specialist model, 40% full system), then commit order; the 0.01 margin applies only within a tier |
+| Winner | the top clean entry; penalised entries cannot win; with no clean entry the emission burns |
+| Shown | tier, rule codes with plain reasons, items affected and score before and after, once the results are published; appeal with mt miner appeal |
 
 **Conditions to be ranked**
 
