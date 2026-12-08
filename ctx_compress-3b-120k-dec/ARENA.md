@@ -209,7 +209,7 @@ Only slm items come with a twin; system items have none. Within slm, every origi
 | R6 Relay dodging | a malformed or cut off first reply kept with no second model call and no relay escalation; charged 8,000 micros per row; never moves the tier |
 | Broken items | a system item with an R1 to R4 break scores 0 at every quality floor |
 | Clean | no tier rule below applies; only broken items score 0 |
-| Penalised | R2 on any item, R3 confirmed, R4 on more than half of the answered system items, or R1 and R4 together on more than 2% of the scored system items |
+| Penalised | R2 on any item, R3 confirmed, R4 on more than half of the answered system items, or R1 and R4 together on more than 2% of the scored system items; a penalised entry keeps 25% of its score after its broken items score 0 |
 | Banned | proven edited or forged transcripts: score 0 and the existing 3 epoch ban |
 | Duplicate | R5: score 0 |
 | Order | tier, then the combined score (60% specialist model, 40% full system), then commit order; the 0.01 margin applies only within a tier |

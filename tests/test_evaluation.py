@@ -249,7 +249,11 @@ def test_frontier_entries_are_validated(change, message: str) -> None:
 
 def test_penalties_pass_into_the_definition_and_render() -> None:
     built = definition.build("ctx_compress-3b-120k-dec", genesis_block=0)["definition"]
-    assert built["penalties"] == {"penalised_can_win": False, "row_share_percent": 2}
+    assert built["penalties"] == {
+        "penalised_can_win": False,
+        "row_share_percent": 2,
+        "score_cut_percent": 75,
+    }
     assert built["limits"]["harness"]["own_cap_cut_percent"] == 50
     page = spec.markdown(spec.build(definition.load("ctx_compress-3b-120k-dec")))
     assert "**Penalties**" in page and "| R5 Same operator |" in page
@@ -262,6 +266,7 @@ def test_penalties_pass_into_the_definition_and_render() -> None:
         ({"row_share_percent": 0}, "above 0"),
         ({"row_share_percent": True}, "above 0"),
         ({"tiers": []}, "unknown key"),
+        ({"score_cut_percent": 101}, "from 0 to 100"),
         ({"rows": [["R1"]]}, "pairs"),
     ],
 )

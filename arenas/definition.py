@@ -519,7 +519,7 @@ def licences(arena: dict[str, Any]) -> list[str]:
     return sorted(listed)
 
 
-PENALTY_KEYS = ("penalised_can_win", "row_share_percent", "rows")
+PENALTY_KEYS = ("penalised_can_win", "row_share_percent", "score_cut_percent", "rows")
 
 
 def checked_penalties(arena: dict[str, Any]) -> dict[str, Any]:
@@ -537,12 +537,21 @@ def checked_penalties(arena: dict[str, Any]) -> dict[str, Any]:
     share = block.get("row_share_percent", 2)
     if isinstance(share, bool) or not isinstance(share, int | float) or not 0 < share <= 100:
         raise ValueError("penalties.row_share_percent must be above 0 and at most 100")
+    cut = block.get("score_cut_percent", 75)
+    if isinstance(cut, bool) or not isinstance(cut, int | float) or not 0 <= cut <= 100:
+        raise ValueError("penalties.score_cut_percent must be from 0 to 100")
     rows = block.get("rows", [])
     if not isinstance(rows, list) or any(
         not isinstance(row, list) or len(row) != 2 for row in rows
     ):
         raise ValueError("penalties.rows is a list of [name, text] pairs")
-    return {"penalties": {"penalised_can_win": can_win, "row_share_percent": share}}
+    return {
+        "penalties": {
+            "penalised_can_win": can_win,
+            "row_share_percent": share,
+            "score_cut_percent": cut,
+        }
+    }
 
 
 def entry_rules(arena: dict[str, Any]) -> dict[str, Any]:
