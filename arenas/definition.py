@@ -786,6 +786,10 @@ def build(
                     "max_model_calls",
                     "repair_max_input_tokens",
                     "faults",
+                    "first_call_arena_prompt",
+                    "own_cap_cut_percent",
+                    "unrepaired_fault_micros",
+                    "shared_harness_out",
                 )
                 if key in harness
             },
