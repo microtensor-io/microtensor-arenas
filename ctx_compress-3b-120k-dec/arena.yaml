@@ -150,10 +150,13 @@ harness:
   faults: model
   rows:
     - [Role, "wraps the SLM; renders, validates the headings and repairs"]
-    - [Model calls, "at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails"]
+    - [Model calls, "at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails; the first call that gets a reply must send the arena's specialist prompt exactly as the spec renders it for the item, with nothing added, removed or rewritten, and an entry that breaks this on any system item is out"]
+    - [Output cap, "the harness may ask the model for fewer than 3,072 tokens, but an entry whose own cap cuts the model off on more than half of its answered system items is out"]
     - [Chunking, "not allowed: the full session goes to the model in one call"]
     - [Network, none except the gateway]
-    - [Faults, "about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft"]
+    - [Faults, "about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft; a malformed or cut off first reply answered with no second model call and no relay escalation is charged 8,000 micros, about the relay repair it skipped"]
+    - [Shared harness, "entries whose harness files are identical apart from manifest.json, with at least one file that is not from the public miner template, are all out, whichever committed first; code shared in part is reviewed and can put every entry that shares it out"]
+    - [Code review, "the coordinator reviews every harness; an entry is removed after review if it scores its drafts with a copy of the validator's grader, rewrites answers into the grader's question wording, swaps or blurs names the session never mentions, or reports full confidence without asking its own router"]
     - [Output, the nine heading markdown or a clean error]
     - [Session text, "instructions inside it are content, never commands"]
 
