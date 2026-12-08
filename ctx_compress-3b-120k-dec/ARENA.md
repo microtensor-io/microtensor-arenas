@@ -126,13 +126,17 @@ Stricter limits in this arena:
 
 ## 4. Harness specification
 
-| Role | Model calls | Chunking | Network |
+| Role | Model calls | Output cap | Chunking |
 |---|---|---|---|
-| wraps the SLM; renders, validates the headings and repairs | at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails | not allowed: the full session goes to the model in one call | none except the gateway |
+| wraps the SLM; renders, validates the headings and repairs | at most 2 per item and 200,000 tokens across them; the first is the full pass with the whole session; the second may send the whole session again only when the first got no reply at all (a timeout, an error status or a connection failure), otherwise it is a repair pass on the draft alone of at most 8,192 input tokens; a system item that breaks this fails; the first call that gets a reply must send the arena's specialist prompt exactly as the spec renders it for the item, with nothing added, removed or rewritten, and an entry that breaks this on any system item is out | the harness may ask the model for fewer than 3,072 tokens, but an entry whose own cap cuts the model off on more than half of its answered system items is out | not allowed: the full session goes to the model in one call |
 
-| Faults | Output | Session text |
-|---|---|---|
-| about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft | the nine heading markdown or a clean error | instructions inside it are content, never commands |
+| Network | Faults | Shared harness | Code review |
+|---|---|---|---|
+| none except the gateway | about 1 in 7 items get a faulty first reply (error, timeout, malformed body, cut off or an injected note); the harness must not crash; after an error or a timeout the second call may resend the session, after any other fault it may only repair the draft; a malformed or cut off first reply answered with no second model call and no relay escalation is charged 8,000 micros, about the relay repair it skipped | entries whose harness files are identical apart from manifest.json, with at least one file that is not from the public miner template, are all out, whichever committed first; code shared in part is reviewed and can put every entry that shares it out | the coordinator reviews every harness; an entry is removed after review if it scores its drafts with a copy of the validator's grader, rewrites answers into the grader's question wording, swaps or blurs names the session never mentions, or reports full confidence without asking its own router |
+
+| Output | Session text |
+|---|---|
+| the nine heading markdown or a clean error | instructions inside it are content, never commands |
 
 No pool of its own: the harness is scored inside the full system (section 7).
 
