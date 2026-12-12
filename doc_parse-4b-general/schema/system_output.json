@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Runs of consecutive pages that cover every page of the file once, in order.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "pages": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+          "type": {"type": "string", "description": "A name from the type list, or other."},
+          "data": {"type": ["object", "null"], "description": "Valid against the type's schema; null when the type is other."},
+          "citations": {
+            "type": "array",
+            "description": "At least one entry per non null value in data. A value printed over several lines has one entry per line.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field_path": {"type": "string", "description": "Path into data, dotted and bracketed, for example line_items[0].amount."},
+                "page": {"type": "integer", "minimum": 1, "description": "Page of the file, counted from 1."},
+                "bbox": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {"type": "number", "minimum": 0, "maximum": 1},
+                  "description": "x, y, width and height as fractions of the page width and height, origin top left."
+                },
+                "quote": {"type": "string", "maxLength": 300, "description": "Verbatim text from that line of the page."}
+              },
+              "required": ["field_path", "page", "bbox", "quote"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["pages", "type", "data", "citations"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["segments"],
+  "additionalProperties": false
+}

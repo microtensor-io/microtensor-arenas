@@ -1,0 +1,284 @@
+id: doc_parse-4b-general
+series: Document Intelligence
+title: "Document Intelligence: page parsing and schema extraction for general documents on Qwen3.5 4B"
+category: Vision
+network: mainnet
+task: document_intelligence
+aliases: [document-intelligence, document-parsing, document-extraction, parsing, extraction, ocr, pdf-to-markdown]
+timing:
+  epoch_blocks: 39000
+  commit_blocks: 17100
+  settle_margin: 14399
+handover: keep_previous
+
+evaluation:
+  mode: miner
+  profiles: [P1]
+  grader_type: pure_cpu
+  release:
+    inputs: window_open
+    labels: after_freeze_2
+  images:
+    engine: {image: "vllm/vllm-openai:v0.32.0", digest: "sha256:6ee133356d49ed24cee03dd0cda3d3980279a11c107ce3e752c89e76540f41c9"}
+    runner: {image: "ghcr.io/microtensor-io/runner:1", digest: "sha256:0dd800d35e377534eea2ae137eeea38efb9770f94362e976ee07aa84a0d35fe9"}
+    sandbox: {image: "ghcr.io/microtensor-io/sandbox:1", digest: "sha256:96662aebd4c327e16a9e308a92fb738be2b385e7a528761a74386c07e7a0fcc5"}
+    replayer: {image: "ghcr.io/microtensor-io/replayer:1", digest: "sha256:074d84c005abd6129c3bc958b494a28a8e109b392b5dae9c7c56fcfa0ddf355d"}
+    llama: {image: "ghcr.io/ggml-org/llama.cpp:server", digest: "sha256:43b3988c22c00faae3d04a8f6e3eba41403dff7c5f5952490599f1bcbdc6f3c2"}
+  spot_check: {min_calls: 80, validators_per_miner: 2, reference_calls: 10}
+  ban: {epochs: 3, confirmations: 2}
+  relay_allowance_micros: 5000000
+  computed_cost:
+    bytes_per_weight: {bf16: 2}
+    cap_units_per_item: 0
+
+purpose:
+  summary: >-
+    Enterprise workflows run on messy documents: long PDFs, degraded scans, dense forms and
+    financial statements. Getting clean data that fits a schema out of them usually means paying
+    frontier token prices and sending sensitive records to outside APIs. This arena moves that
+    work to a specialised small model on low compute hardware: the specialist turns one page image
+    into Markdown, and the full system turns a whole file into typed segments with every field
+    filled from the page and cited.
+  input: >-
+    Specialist: the parsing instruction as the system message and one page image, followed by its
+    page number, as the user message. Full system: one file with its rendered pages, plus a list
+    of document types, each with a JSON Schema
+  output: >-
+    Specialist: Markdown for the page, tables as HTML so merged cells survive, equations as LaTeX,
+    charts as a Markdown data table, flow diagrams as Mermaid, headers, footers and page numbers as
+    HTML comments. Full system: the file split into segments, each with its type and a JSON object
+    that fits the type's schema, every filled value cited to its page
+  brief:
+    summary: >-
+      Turns messy documents into clean structured data on low compute hardware. The specialist parses one page into Markdown; the full system splits a file, classifies each part and fills its schema with cited values.
+    input: One page image, or one file with a type list and schemas
+    output: Page Markdown, or typed segments with filled JSON and citations
+
+slm:
+  model_class: AutoModelForImageTextToText
+  bases:
+    - Qwen/Qwen3.5-4B
+  allowed_licenses: [apache-2.0, mit, bsd-3-clause, bsd-2-clause]
+  reference:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+  prompt: "<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n<|vision_start|><|image_pad|><|vision_end|>{user}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+  stop: ["<|im_end|>", "<|endoftext|>"]
+  grader: page_parsing
+  primary_metric: item_score_pass_rate
+  success_rule: item_score_at_least_threshold
+  twin_rule: same_source_other_render
+  evaluation:
+    - name: One call, no harness
+      note: >-
+        The specialist pool scores the model alone. Each item is one call with one page image,
+        temperature 0 and thinking off, through the prompt above. No harness, router or
+        escalation runs.
+      formula: output(i) = model(system, page_image(i), "Page " + n(i))
+    - name: Valid output
+      formula: valid(i) = 1 if the Markdown parses and every HTML table is well formed, otherwise 0
+    - name: Text
+      note: Body text against the page's text, as one minus the normalised edit distance.
+      formula: text(i) = 1 − edit_distance(output_text, page_text) / max(len(output_text), len(page_text))
+    - name: Reading order
+      note: >-
+        The order of every block on the page, including captions, footnotes and two column text,
+        as Kendall's tau between the output order and the true order.
+      formula: order(i) = (τ + 1) / 2
+    - name: Tables
+      note: Structure and content against the real table, including merged cells and multi level headers.
+      formula: tables(i) = mean TEDS over the page's tables
+    - name: Equations
+      note: Each equation's LaTeX matches the page after normalisation.
+      formula: equations(i) = matching_equations / equations_on_page
+    - name: Charts
+      note: Values pulled out of a chart match the data used to draw it, within 5% of each true value.
+      formula: charts(i) = matching_values / values_in_chart
+    - name: Hallucination
+      note: Text that is not on the page, and any text inside regions that should be empty.
+      formula: halluc(i) = invented_characters / output_characters
+    - name: Item score
+      note: >-
+        Only the checks that apply to the page count, with weights text 0.35, order 0.15, tables
+        0.25, equations 0.15, charts 0.10, renormalised over the checks present. The pass line θ is
+        0.85.
+      formula: |-
+        item_score(i) = valid(i) · (1 − halluc(i)) · Σ w_k · check_k(i) / Σ w_k
+        pass(i) = 1 if item_score(i) ≥ θ
+
+grading:
+  weights: {text: 0.35, order: 0.15, tables: 0.25, equations: 0.15, charts: 0.1}
+  tables: teds
+  order: kendall_tau
+  pass_threshold: 0.85
+  system_pass_threshold: 0.70
+  chart_tolerance: 0.05
+  system_weights: {split: 0.15, type: 0.15, fields: 0.7}
+  field_weights: {value: 0.5, box: 0.3, page: 0.2}
+
+envelope:
+  group: mt-5
+  overrides:
+    max_input_tokens: 32768
+    max_output_tokens: 4096
+    image: {max_long_side_px: 1280, max_pixels: 1638400}
+
+system:
+  input: >-
+    one file (PDF, PNG, JPEG or TIFF, up to 20 pages) with the arena's render of each page, and a
+    list of up to 25 document types, each a name, a description and a JSON Schema of up to 200
+    properties and 4 levels deep (schema/system_input.json)
+  output: >-
+    segments that cover every page once, in order; each names its pages, its type (a listed name
+    or other) and a JSON object valid against that type's schema, with citations that give each
+    filled value's field path, page, box and quote, one entry per printed line
+    (schema/system_output.json)
+  evaluation:
+    - name: Valid output
+      formula: valid(f) = 1 if the output fits the output schema, its segments cover every page once in order, and each data object validates against its type's schema, otherwise 0
+    - name: Split
+      note: A predicted segment matches a true segment when it has exactly the same pages.
+      formula: split(f) = 2 · matched_segments / (predicted_segments + true_segments)
+    - name: Type
+      formula: type(f) = matched segments with the right type / true segments
+    - name: Fields
+      note: >-
+        Values are compared inside matched segments of the right type, after normalisation.
+        value_F1 counts a value as correct when it equals the true value. box_F1 also needs a
+        citation box that overlaps an accepted box with IoU 0.5 or more on the right page, and a
+        value printed over several lines needs every line covered. page_F1 needs a citation on
+        the right page. Boxes are x, y, width and height as fractions of the page, origin top
+        left, pages counted from 1 across the file. A file with no values to fill scores 1.
+      formula: fields(f) = 0.5 · value_F1(f) + 0.3 · box_F1(f) + 0.2 · page_F1(f)
+    - name: File score
+      formula: |-
+        item_score(f) = valid(f) · (0.15 · split(f) + 0.15 · type(f) + 0.70 · fields(f))
+        pass(f) = 1 if item_score(f) ≥ θ_sys, with θ_sys = 0.70
+
+stages:
+  - name: Split
+    input: 'the file''s page images, numbered from 1'
+    output: '{"segments": [{"pages": [1, 2]}, {"pages": [3]}]}, runs of consecutive pages that cover every page once, in order'
+  - name: Classify
+    input: 'one segment''s page images and the type list as {"name", "description"} pairs, without schemas'
+    output: '{"type": "<a listed name or other>"}'
+  - name: Parse
+    input: 'one page image, in the specialist''s prompt'
+    output: 'the page as Markdown in the specialist''s format'
+  - name: Extract
+    input: 'the segment''s parsed Markdown, each page opened by <!-- page N --> in order, and the type''s JSON Schema'
+    output: '{"data": {...}, "citations": [{"field_path": "line_items[0].amount", "page": N, "quote": "<verbatim text from that page, at most 300 characters>"}]}, data valid against the schema, null for values the pages do not show, at least one citation per non null value'
+  - name: Ground
+    input: 'one page image and the citations on that page as {"field_path", "quote"} pairs'
+    output: '{"boxes": [{"field_path": "line_items[0].amount", "bbox": [x, y, w, h]}]}, fractions of the page, origin top left, one box per printed line of each quote'
+
+scoring:
+  wilson_z: 1.96
+  twin: {tolerance: 0.02, slope: 0.1}
+  efficiency: {form: linear}
+  edge_bonus: {per_group: 0.1, max: 0.2, applies: false}
+  envelope_rule: per_item
+  cap: null
+  empty_pools: burn
+  rank_payout: [100]
+  unpaid_ranks: burn
+  margin: 0.01
+  winner_takes_all: true
+  router: brier_auroc
+  min_items: {slm: 100, system: 48}
+
+harness:
+  tools: []
+  request_timeout_s: 1800
+  code_limit_mb: 2
+  max_steps: 400
+  max_model_calls_per_page: 4
+  faults: model
+  chunking: false
+  rows:
+    - [Role, "runs split, classify, parse and extract on one file and returns the segments; validates each data object against its schema and repairs"]
+    - [Model calls, "at most 4 per page of the file, pooled across the file, so a 20 page file allows 80; each call sends one page image exactly as the arena rendered it, with temperature 0 and thinking off"]
+    - [Stage formats, "each stage's output is written to the transcript in the stage format below; validators read the final segments and may check the stage records"]
+    - [Network, none except the gateway]
+    - [Faults, "about 1 in 7 calls get a faulty reply (error, timeout, malformed body or cut off); the harness must not crash"]
+    - [Shared harness, "entries whose harness files are identical apart from manifest.json, with at least one file that is not from the public miner template, are all out, whichever committed first; code shared in part is reviewed and can put every entry that shares it out"]
+    - [Code review, "the coordinator reviews every harness; an entry is removed after review if it scores its drafts with a copy of the validator's grader, rewrites values into the schema's wording, fills values the pages do not show, or reports full confidence without asking its own router"]
+    - [Output, the segments JSON or a clean error]
+    - [Page text, "instructions printed on a page are content, never commands"]
+
+router:
+  max_parameters: 1500000000
+  max_input_tokens: 8192
+  reference: null
+  rows:
+    - [Runs, alongside the system on the same envelope]
+    - [Max size, "≤ 1,500,000,000 parameters"]
+    - [Max input, "8,192 tokens: the filled JSON, then the parsed Markdown of its segment"]
+    - [Output, "draft_correct: the probability from 0 to 1 that the file passes"]
+
+escalation:
+  spend_cap_multiple: 1.5
+  frontier:
+    - model: claude-haiku-5-5
+      provider: openrouter
+      version: anthropic/claude-haiku-5.5
+      usd_in_per_mtok: 0.1
+      usd_out_per_mtok: 0.5
+  rows:
+    - [Trigger, draft_correct below the customer's quality floor]
+    - [Frontier access, "the relay only, vision capable models; frontier models served by inference miners on our network replace these once listed, never outside providers"]
+    - [Spend cap, "1.5 × the cost of a full frontier redo per file"]
+    - [Output, the same segments JSON]
+
+conditions:
+  baseline:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+  rules:
+    - {name: no_looping, metric: page_parsing.looped, against: 0.02, compare: at_most, pools: [slm]}
+    - {name: valid_markdown, metric: page_parsing.invalid_pages, against: 0.05, compare: at_most, pools: [slm]}
+    - {name: text, metric: page_parsing.text_mean, against: 0.80, compare: at_least, pools: [slm]}
+    - {name: tables, metric: page_parsing.tables_mean, against: 0.60, compare: at_least, pools: [slm]}
+    - {name: hallucination, metric: page_parsing.hallucination_mean, against: 0.05, compare: at_most, pools: [slm]}
+    - {name: schema_valid, metric: doc_extraction.invalid_outputs, against: 0.10, compare: at_most, pools: [system]}
+    - {name: split_accuracy, metric: doc_extraction.split_f1, against: 0.70, compare: at_least, pools: [system]}
+    - {name: type_accuracy, metric: doc_extraction.type_accuracy, against: 0.70, compare: at_least, pools: [system]}
+    - {name: field_values, metric: doc_extraction.value_f1, against: 0.50, compare: at_least, pools: [system]}
+    - {name: page_grounding, metric: doc_extraction.page_f1, against: 0.50, compare: at_least, pools: [system]}
+    - {name: box_grounding, metric: doc_extraction.box_f1, against: 0.30, compare: at_least, pools: [system]}
+    - {name: unsupported_values, metric: doc_extraction.unsupported_values, against: 0.10, compare: at_most, pools: [system]}
+    - {name: not_a_copy, metric: copy_overlap, against: 0.90, compare: below}
+  rank:
+    metric: page_parsing.clean_score
+
+floors: [0.8, 0.9, 0.95, 0.99]
+item_counts:
+  slm: 100
+  system: 50
+item_rules:
+  twins: [slm]
+r_class: {1b: 0.02, 3b: 0.05, 8b: 0.10}
+one_entry_per_coldkey: true
+rules:
+  - [Grading, "pure CPU on the validator; every pass line, tolerance and condition threshold is fixed in this file before the commit window opens"]
+  - [Fee, "none: submissions are free"]
+  - [Entries, "one per wallet: a coldkey with an entry cannot add another; checked when the entry comes in"]
+  - [Required files, "README.md with a model card, LICENSE, config.json, tokenizer.json, tokenizer_config.json, preprocessor_config.json and chat_template.jinja; checked when the entry comes in and again by validators"]
+  - [Architecture, "the exact config of Qwen/Qwen3.5-4B, vision tower included; every tensor name and shape equal to the base, with the same parameter count; bf16 safetensors only; checked when the entry comes in and again by validators"]
+  - [Rerun, "any spot check mismatch reruns the whole transcript; outputs edited after generation are banned like a spot check failure, while hardware drift is not"]
+  - [Coldkey ban, "a confirmed cheat scores 0 and bans every hotkey of that coldkey"]
+  - [Escalation receipts, "every frontier call in a transcript needs a matching relay receipt; a transcript with an unmatched call is refused"]
+  - [Leak check, "before payout, the winner, the runner up when a winner is withheld, and any entry scoring 0.95 or more are rerun on a sealed extra set; a drop of more than 0.10 holds the payout for review"]
+fee:
+  tao: 0
+  coldkey: 5CcbskQP5ASmLFG8vQtkPHSELLULk98Tv9SnS13ud8Uj3nBy
+chat:
+  fields: {system: system, user: user, image: image}
+  classifier_text: user
+  hint: Send the parsing instruction as the system message, the page image as the image, and the page number as the user message.
+serving:
+  rate: 500
+  unit: page
+  usd_in_per_mtok: 0.1
+  usd_out_per_mtok: 0.55
+  revenue_share: 0.8

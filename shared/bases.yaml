@@ -1,5 +1,5 @@
-version: 5
-checked: 2026-10-30
+version: 6
+checked: 2026-12-11
 bases:
   - model: Qwen/Qwen2.5-0.5B-Instruct
     revision: 7ae557604adf67be50417f59c2c2f167def9a775
@@ -127,6 +127,15 @@ bases:
     licence_name: Apache 2.0
     licence_url: https://www.apache.org/licenses/LICENSE-2.0
     parameters: 1005647872
+    gated: false
+    vision: true
+    groups: [mt-4, mt-5]
+  - model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    licence: apache-2.0
+    licence_name: Apache 2.0
+    licence_url: https://huggingface.co/Qwen/Qwen3.5-4B/blob/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a/LICENSE
+    parameters: 4659865088
     gated: false
     vision: true
     groups: [mt-4, mt-5]
