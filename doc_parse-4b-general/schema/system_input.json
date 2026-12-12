@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "media_type": {"enum": ["application/pdf", "image/png", "image/jpeg", "image/tiff"]},
+        "data": {"type": "string", "contentEncoding": "base64"}
+      },
+      "required": ["name", "media_type", "data"],
+      "additionalProperties": false
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "page": {"type": "integer", "minimum": 1},
+          "image": {"type": "string", "contentEncoding": "base64", "contentMediaType": "image/png"}
+        },
+        "required": ["page", "image"],
+        "additionalProperties": false
+      }
+    },
+    "types": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$", "not": {"const": "other"}},
+          "description": {"type": "string"},
+          "schema": {"type": "object", "description": "JSON Schema of the type's data, at most 200 properties and 4 levels deep"}
+        },
+        "required": ["name", "description", "schema"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["file", "pages", "types"],
+  "additionalProperties": false
+}

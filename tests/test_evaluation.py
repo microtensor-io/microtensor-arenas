@@ -129,7 +129,7 @@ def test_every_arena_pays_two_pools_on_the_checked_profile() -> None:
 
 
 def test_the_settled_arena_is_archived_and_its_successor_is_live() -> None:
-    assert definition.archived_ids() == ["ctx_compress"]
+    assert definition.archived_ids() == ["ctx_compress", "doc_parse"]
     assert "ctx_compress" not in definition.arena_ids()
     with pytest.raises(ValueError, match="archived.*successor is ctx_compress-granite"):
         definition.load("ctx_compress")
@@ -245,3 +245,27 @@ def test_frontier_entries_are_validated(change, message: str) -> None:
     change(frontier[0])
     with pytest.raises(ValueError, match=message):
         definition.checked_frontier(frontier)
+
+
+def test_the_document_arena_carries_its_stages_schemas_and_handover() -> None:
+    built = definition.build("doc_parse-4b-general", genesis_block=1)
+    body = built["definition"]
+    assert (built["epoch_blocks"], built["commit_blocks"], built["settle_margin"]) == (
+        39000,
+        17100,
+        14399,
+    )
+    assert body["series"] == "Document Intelligence"
+    assert [stage["name"] for stage in body["stages"]] == [
+        "Split",
+        "Classify",
+        "Parse",
+        "Extract",
+        "Ground",
+    ]
+    assert {"system_input", "system_output"} <= set(body["schemas"])
+    assert body["handover"] == "keep_previous"
+    assert "canaries" not in body["evaluation"]
+    assert body["generation"]["max_tokens"] == 4096
+    page = spec.markdown(body["spec"])
+    assert "Canaries" not in page and "**Stages**" in page

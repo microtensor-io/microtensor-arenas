@@ -27,11 +27,10 @@ EVALUATION_KEYS = (
     "images",
     "spot_check",
     "ban",
-    "canaries",
     "relay_allowance_micros",
     "computed_cost",
 )
-OPTIONAL_EVALUATION_KEYS = ("resume", "probe")
+OPTIONAL_EVALUATION_KEYS = ("resume", "probe", "canaries")
 MINER_SETTLE_MARGIN = 1800
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
@@ -67,6 +66,8 @@ MAX_CONDITIONS = 16
 LICENCE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,63}\Z")
 HANDOVERS = ("keep_previous",)
 RULE_ROWS = "rules"
+SCHEMAS = ("input", "output", "system_input", "system_output")
+MAX_SERIES = 60
 
 
 def _folders() -> list[Path]:
@@ -131,7 +132,8 @@ def load(arena_id: str) -> dict[str, Any]:
     arena = raw(arena_id)
     arena["schemas"] = {
         name: json.loads((path / "schema" / f"{name}.json").read_text(encoding="utf-8"))
-        for name in ("input", "output")
+        for name in SCHEMAS
+        if name in ("input", "output") or (path / "schema" / f"{name}.json").is_file()
     }
     arena["envelope"] = envelopes.resolve(arena["envelope"])
     arena["scoring"] = scoring(arena)
@@ -140,6 +142,8 @@ def load(arena_id: str) -> dict[str, Any]:
     arena["slm"] = {**arena["slm"], "bases": _bases(arena)}
     conditions(arena)
     rule_rows(arena)
+    series(arena)
+    stages(arena)
     block = evaluation(arena)
     if block is not None:
         arena["profiles"] = {name: profiles()[name] for name in block.get("profiles") or []}
@@ -534,6 +538,27 @@ def entry_rules(arena: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
+def series(arena: dict[str, Any]) -> str | None:
+    name = arena.get("series")
+    if name is None:
+        return None
+    if not isinstance(name, str) or not name.strip() or len(name) > MAX_SERIES:
+        raise ValueError(f"series is a name of 1 to {MAX_SERIES} characters")
+    return name
+
+
+def stages(arena: dict[str, Any]) -> list[dict[str, str]]:
+    found = arena.get("stages") or []
+    if not isinstance(found, list):
+        raise ValueError("stages must be a list")
+    for index, stage in enumerate(found):
+        where = f"stages[{index}]"
+        _exact(_mapping(stage, where), ("name", "input", "output"), where)
+        if not all(isinstance(stage[key], str) and stage[key].strip() for key in stage):
+            raise ValueError(f"{where} needs a name, an input and an output")
+    return found
+
+
 def rule_rows(arena: dict[str, Any]) -> list[list[str]]:
     rows = arena.get(RULE_ROWS) or []
     if not isinstance(rows, list):
@@ -785,6 +810,7 @@ def build(
                     "max_total_tokens",
                     "max_model_calls",
                     "repair_max_input_tokens",
+                    "max_model_calls_per_page",
                     "faults",
                     "first_call_arena_prompt",
                     "own_cap_cut_percent",
@@ -819,6 +845,10 @@ def build(
         body["source"] = arena["source"]
     if arena.get("conditions"):
         body["conditions"] = arena["conditions"]
+    if arena.get("series"):
+        body["series"] = arena["series"]
+    if arena.get("stages"):
+        body["stages"] = arena["stages"]
     if arena["task"] == "sql_generation":
         if not sample_database:
             raise ValueError("sql_gen needs the sha256 of its sample database")

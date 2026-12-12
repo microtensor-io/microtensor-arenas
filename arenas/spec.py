@@ -568,6 +568,21 @@ def build(arena: dict[str, Any]) -> dict[str, Any]:
         },
         "item_counts": arena["item_counts"],
     }
+    if arena.get("series"):
+        page["series"] = arena["series"]
+    system = arena.get("system") or {}
+    if system:
+        page["system"]["rows"] = [
+            *[
+                [name.capitalize(), system[name]]
+                for name in ("input", "output")
+                if system.get(name)
+            ],
+            *page["system"]["rows"],
+        ]
+        page["system"]["score"] = [*(system.get("evaluation") or []), *page["system"]["score"]]
+    if arena.get("stages"):
+        page["system"]["stages"] = [[s["name"], s["input"], s["output"]] for s in arena["stages"]]
     if arena.get("item_rules"):
         page["item_rules"] = _item_rules(arena["item_rules"])
     if arena.get("evaluation"):
@@ -707,7 +722,9 @@ def markdown(page: dict[str, Any]) -> str:
     lines = [
         f"# {page['title']}",
         "",
-        f"Arena ID: `{page['id']}` · Category: {page['category']} · Network: {page['network']}",
+        f"Arena ID: `{page['id']}` · "
+        + (f"Series: {page['series']} · " if page.get("series") else "")
+        + f"Category: {page['category']} · Network: {page['network']}",
         "",
         "## 1. Purpose",
         "",
@@ -748,6 +765,19 @@ def markdown(page: dict[str, Any]) -> str:
         "",
         *_across(page["system"]["rows"], 4),
         "",
+        *(
+            [
+                "**Stages**",
+                "",
+                *_table(
+                    ("Stage", "Input", "Output"),
+                    [[_escape(cell) for cell in row] for row in page["system"]["stages"]],
+                ),
+                "",
+            ]
+            if page["system"].get("stages")
+            else []
+        ),
         *_formulas(page["system"]["score"]),
         "## 8. Scoring",
         "",
